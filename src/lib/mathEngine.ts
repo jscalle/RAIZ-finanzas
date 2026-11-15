@@ -8,6 +8,7 @@ import {
   CategorySlice,
   BudgetRow,
   BudgetSummary,
+  BalanceAnchor,
 } from '../types';
 
 // Consumption thresholds shared with the budget UI.
@@ -37,14 +38,30 @@ export function calculateFinancials(
   expenses: Expense[],
   contributions: SavingContribution[],
   withdrawals: Withdrawal[],
-  startingSavings: number
+  startingSavings: number,
+  balanceAnchor?: BalanceAnchor | null,
+  asOfMonth?: string
 ) {
+  const anchorMonth = balanceAnchor?.effectiveDate
+    ? balanceAnchor.effectiveDate.slice(0, 7)
+    : '';
+  const anchorActive = Boolean(
+    balanceAnchor &&
+      balanceAnchor.effectiveDate &&
+      (!asOfMonth || asOfMonth === 'all' || asOfMonth >= anchorMonth)
+  );
+
+  const afterAnchor = (date?: string) =>
+    !anchorActive || !balanceAnchor
+      ? true
+      : (date || '') > balanceAnchor.effectiveDate;
+
   const confirmedDigitalIncomes = incomes
-    .filter((i) => i.confirmed && i.method !== 'EFECTIVO')
+    .filter((i) => i.confirmed && i.method !== 'EFECTIVO' && afterAnchor(i.date))
     .reduce((sum, i) => sum + i.amount, 0);
 
   const confirmedCashIncomes = incomes
-    .filter((i) => i.confirmed && i.method === 'EFECTIVO')
+    .filter((i) => i.confirmed && i.method === 'EFECTIVO' && afterAnchor(i.date))
     .reduce((sum, i) => sum + i.amount, 0);
 
   const expensesFromSavings = expenses
@@ -59,34 +76,58 @@ export function calculateFinancials(
   const totalSavingsPool =
     startingSavings + totalContributions - expensesFromSavings;
 
-  const totalWithdrawals = withdrawals.reduce((sum, w) => sum + w.amount, 0);
+  const effectiveContributionsForLiquid = contributions
+    .filter((c) => afterAnchor(c.date))
+    .reduce((sum, c) => sum + c.amount, 0);
 
+  const totalWithdrawals = withdrawals
+    .filter((w) => afterAnchor(w.date))
+    .reduce((sum, w) => sum + w.amount, 0);
+
+  // Credit card purchases (CREDITO) must not reduce liquid bank balance until a
+  // credit card payment (DEBITO / Tarjetas/creditos) is actually made.
   const digitalExpensesFromIncomes = expenses
     .filter(
       (e) =>
         e.source === 'INGRESOS' &&
         e.confirmed &&
         e.paymentMethod !== 'EFECTIVO' &&
+        e.paymentMethod !== 'CREDITO' &&
         e.topicId !== 'topic_ahorros' &&
-        !String(e.id || '').startsWith('exp_from_contrib_')
+        !String(e.id || '').startsWith('exp_from_contrib_') &&
+        afterAnchor(e.date)
     )
     .reduce((sum, e) => sum + e.amount, 0);
 
   const cashExpenses = expenses
-    .filter((e) => e.confirmed && e.paymentMethod === 'EFECTIVO')
+    .filter(
+      (e) => e.confirmed && e.paymentMethod === 'EFECTIVO' && afterAnchor(e.date)
+    )
     .reduce((sum, e) => sum + e.amount, 0);
 
-  const cashPool = confirmedCashIncomes + totalWithdrawals - cashExpenses;
+  const cashBase =
+    anchorActive && balanceAnchor
+      ? Math.max(0, Number(balanceAnchor.cashAmount) || 0)
+      : 0;
+  const bankBase =
+    anchorActive && balanceAnchor
+      ? Number(balanceAnchor.amount) - cashBase
+      : 0;
+
+  const cashPool =
+    cashBase + confirmedCashIncomes + totalWithdrawals - cashExpenses;
 
   const currentIncomesPool = Math.max(
     0,
-    confirmedDigitalIncomes -
+    bankBase +
+      confirmedDigitalIncomes -
       digitalExpensesFromIncomes -
-      totalContributions -
+      effectiveContributionsForLiquid -
       totalWithdrawals
   );
 
-  const capitalDisponible = currentIncomesPool + cashPool + totalSavingsPool;
+  const liquidBalance = Math.max(0, currentIncomesPool + cashPool);
+  const capitalDisponible = liquidBalance + totalSavingsPool;
 
   return {
     confirmedDigitalIncomes,
@@ -99,7 +140,9 @@ export function calculateFinancials(
     cashExpenses,
     cashPool,
     currentIncomesPool,
+    liquidBalance,
     capitalDisponible,
+    anchorActive,
   };
 }
 

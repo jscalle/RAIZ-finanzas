@@ -42,7 +42,7 @@ export function buildLocalFallbackResult(
 
     const chatResponse =
       `📊 *Tu Panorama Financiero (${fullContext.currentMonth})*\n\n` +
-      `💰 *Disponible Real para Gastar (Libre después de Topes y Ahorro)*: *${fmt(fs.disponibleRealParaGastar)}*\n` +
+      `💰 *Disponible Real para Gastar (Saldo líquido en cuentas y efectivo)*: *${fmt(fs.disponibleRealParaGastar)}*\n` +
       `_(${fs.formulaDisponibleReal})_\n\n` +
       `📈 *1. Resumen del Mes (${fullContext.currentMonth})*\n` +
       `• 🟢 *Ingresos*: *${fmt(fs.ingresosMesActual)}*\n` +

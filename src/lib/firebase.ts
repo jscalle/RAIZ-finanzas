@@ -34,11 +34,12 @@ import {
   arrayUnion,
   arrayRemove,
   writeBatch,
+  deleteField,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { resolveAuthDomain } from './authDomain';
 import { describeAssistantError } from './assistantErrors';
-import type { ThreadMessage } from '../types';
+import type { BalanceAnchor, ThreadMessage } from '../types';
 import { starterTopics } from '../starterTopics';
 
 // Dynamic Firebase Configuration prioritizing env variables or default project config
@@ -344,6 +345,7 @@ export interface Space {
   ownerEmail?: string;
   members: string[];
   startingSavings: number;
+  balanceAnchor?: BalanceAnchor | null;
   createdAt?: string;
 }
 
@@ -887,6 +889,18 @@ export const updateSpaceSavings = async (
   } catch (error) {
     console.warn('Could not update space savings in Firestore:', error);
   }
+};
+
+// Update or clear the calibrated liquid balance anchor of a Space in Firestore
+export const updateSpaceBalanceAnchor = async (
+  rawSpaceId: string,
+  balanceAnchor: BalanceAnchor | null
+) => {
+  const spaceId = normalizeSpaceId(rawSpaceId);
+  const spaceRef = doc(db, 'spaces', spaceId);
+  await updateDoc(spaceRef, {
+    balanceAnchor: balanceAnchor ? balanceAnchor : deleteField(),
+  });
 };
 
 // Generic Live Sync Subscription Helper for any subcollection of a Space

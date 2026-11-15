@@ -95,6 +95,18 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
 
     const spaceData = spaceDoc.data() || {};
     const startingSavings = Number(spaceData.startingSavings || spaceData.savingsPool || 10000);
+    const rawAnchor = spaceData.balanceAnchor;
+    const balanceAnchor =
+      rawAnchor &&
+      typeof rawAnchor === "object" &&
+      typeof rawAnchor.amount === "number" &&
+      typeof rawAnchor.effectiveDate === "string"
+        ? {
+            amount: rawAnchor.amount,
+            effectiveDate: rawAnchor.effectiveDate,
+            cashAmount: Number(rawAnchor.cashAmount) || 0,
+          }
+        : null;
 
     const topics = topicsSnap.docs
       .filter((d) => !DEMO_SEED_IDS.has(d.id))
@@ -170,9 +182,23 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       upToPrevious(expenses) as never,
       upToPrevious(contributions) as never,
       upToPrevious(withdrawals) as never,
-      startingSavings
+      startingSavings,
+      balanceAnchor,
+      previousMonth
     );
-    const saldoMesAnterior = Math.max(0, previousFinancials.currentIncomesPool + previousFinancials.cashPool);
+    const saldoMesAnterior = previousFinancials.liquidBalance;
+
+    const upToCurrent = <T extends { date?: string }>(rows: T[]) =>
+      rows.filter((r) => (r.date || "").slice(0, 7) <= currentMonth);
+    const currentFinancials = calculateFinancials(
+      upToCurrent(incomes) as never,
+      upToCurrent(expenses) as never,
+      upToCurrent(contributions) as never,
+      upToCurrent(withdrawals) as never,
+      startingSavings,
+      balanceAnchor,
+      currentMonth
+    );
     const validExpenses = expenses.filter(
       (e) =>
         e.confirmed &&
@@ -265,19 +291,13 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       .filter((e) => !budgetedIds.has(e.topicId) && e.topicId !== "topic_1787580821277" && e.source !== "AHORROS")
       .reduce((s, e) => s + e.amount, 0);
 
-    // Same formula as Web App DashboardSection.tsx:
-    // Saldo del mes anterior + Ingresos - Ahorro mes - Topes planeados - Excesos fuera de tope - Gastos sin tope - Deuda TC anterior pagada
-    const disponibleRealParaGastar = Math.max(
-      0,
-      saldoMesAnterior +
-        ingresosMesActual -
-        ahorroMesActual -
-        totalBudgetLimit -
-        overBudgetTotal -
-        gastosSinTopeMesActual -
-        deudaTcAnteriorPagadaEsteMes
-    );
+    // Same formula as Web App DashboardSection.tsx (real liquid cash, separated from planned limits):
+    const disponibleRealParaGastar = currentFinancials.liquidBalance;
     const money = (n: number) => `$${n.toLocaleString("es-CO")}`;
+    const formulaDisponibleReal =
+      currentFinancials.anchorActive && balanceAnchor
+        ? `Saldo calibrado al ${balanceAnchor.effectiveDate} (${money(balanceAnchor.amount)}) + Ingresos post-corte (${money(currentFinancials.confirmedDigitalIncomes + currentFinancials.confirmedCashIncomes)}) - Débito/Efectivo/Pagos TC post-corte (${money(currentFinancials.digitalExpensesFromIncomes + currentFinancials.cashExpenses)})`
+        : `${saldoMesAnterior > 0 ? `Saldo del mes anterior (${money(saldoMesAnterior)}) + ` : ""}Ingresos (${money(ingresosMesActual)}) - Ahorro mes (${money(ahorroMesActual)}) - Débito/Efectivo (${money(gastosDebitoEfectivoMesActual)})${pagosTarjetasCreditoMesActual > 0 ? ` - Pagos a TC (${money(pagosTarjetasCreditoMesActual)})` : ""}`;
 
     const recentRecords = [
       ...validExpenses.map((e) => ({
@@ -303,7 +323,7 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       numActiveMonths,
       financialSummary: {
         disponibleRealParaGastar,
-        formulaDisponibleReal: `${saldoMesAnterior > 0 ? `Saldo del mes anterior (${money(saldoMesAnterior)}) + ` : ""}Ingresos (${money(ingresosMesActual)}) - Ahorro mes (${money(ahorroMesActual)}) - Topes planeados (${money(totalBudgetLimit)}) - Excesos fuera de tope (${money(overBudgetTotal)})${gastosSinTopeMesActual > 0 ? ` - Gastos sin tope (${money(gastosSinTopeMesActual)})` : ""} - Deuda TC anterior pagada (${money(deudaTcAnteriorPagadaEsteMes)})`,
+        formulaDisponibleReal,
         saldoMesAnterior,
         gastosSinTopeMesActual,
         ingresosMesActual,

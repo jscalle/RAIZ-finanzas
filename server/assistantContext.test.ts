@@ -128,7 +128,8 @@ describe('getSpaceFullContext', () => {
       deudaTcPendienteTotal: 30000,
       ahorroAcumuladoTotal: 101000,
       totalBudgetLimit: 500000,
-      disponibleRealParaGastar: 1400000,
+      // Real liquid cash: 2,000,000 - 100,000 (saving) - 100,000 (Nov debit) - 50,000 (Oct debit) = 1,750,000 (TC 30k does not reduce cash)
+      disponibleRealParaGastar: 1750000,
     });
     expect(ctx?.unpaidCreditExpenses).toHaveLength(1);
     // newest first, demo record exp_1 excluded
@@ -136,7 +137,7 @@ describe('getSpaceFullContext', () => {
     expect(ctx?.recentRecords.some((r) => r.amount === 999999)).toBe(false);
   });
 
-  it('carries the balance of earlier months into the available figure and subtracts spending without a limit', async () => {
+  it('carries the balance of earlier months into the available figure and excludes credit card purchases from cash', async () => {
     const db = createFakeDb(
       { startingSavings: 1000 },
       {
@@ -153,7 +154,28 @@ describe('getSpaceFullContext', () => {
       disponibleRealParaGastar: 1370000,
     });
     expect(ctx?.financialSummary.formulaDisponibleReal).toContain('Saldo del mes anterior ($1.500.000)');
-    expect(ctx?.financialSummary.formulaDisponibleReal).toContain('Gastos sin tope ($130.000)');
+  });
+
+  it('respects space balanceAnchor while tracking unpaid credit purchases', async () => {
+    const db = createFakeDb(
+      {
+        startingSavings: 0,
+        balanceAnchor: { amount: 302000, effectiveDate: '2026-11-14', cashAmount: 0 },
+      },
+      {
+        topics: [doc('t1', { name: 'Alimentación', type: 'EXPENSE', monthlyLimit: 1400000 })],
+        expenses: [
+          doc('e1', { amount: 500000, topicId: 't1', date: '2026-11-13', paymentMethod: 'CREDITO', source: 'INGRESOS' }),
+        ],
+        incomes: [
+          doc('i_old', { amount: 1000000, topicId: 'x', date: '2026-10-20', method: 'DIGITAL', confirmed: true }),
+        ],
+      }
+    );
+    const ctx = await getSpaceFullContext(() => db, 'espacio');
+    expect(ctx?.financialSummary.disponibleRealParaGastar).toBe(302000);
+    expect(ctx?.financialSummary.deudaTcPendienteTotal).toBe(500000);
+    expect(ctx?.financialSummary.formulaDisponibleReal).toContain('Saldo calibrado al 2026-11-14 ($302.000)');
   });
 
   it('does not count savings-funded spending or card payments as spending without a limit', async () => {

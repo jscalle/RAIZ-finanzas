@@ -1,9 +1,10 @@
-import React from 'react';
-import { Circle, Plus, Wallet } from 'lucide-react';
-import { Expense, SavingGoal, Topic } from '../types';
+import React, { useState } from 'react';
+import { Circle, Plus, SlidersHorizontal, Wallet } from 'lucide-react';
+import { BalanceAnchor, Expense, SavingGoal, Topic } from '../types';
 import { ICON_REGISTRY } from './iconRegistry';
 import CategoryBudget from './CategoryBudget';
 import { InfoTip } from './InfoTip';
+import { parseFormattedNumber } from '../lib/mathEngine';
 
 interface DashboardSectionProps {
   expenses: Expense[];
@@ -28,9 +29,13 @@ interface DashboardSectionProps {
   activeMonth: string;
   setActiveMonth: (month: string) => void;
   capitalDisponible: number;
-  /** Balance left over from earlier months (income minus spending up to last month). */
+  /** Real liquid balance (bank accounts + cash) up to the active month. */
+  liquidBalance?: number;
+  /** Balance left over from earlier months (income minus liquid spending up to last month). */
   carryOver?: number;
   cashPool: number;
+  balanceAnchor?: BalanceAnchor | null;
+  onUpdateBalanceAnchor?: (anchor: BalanceAnchor | null) => void | Promise<void>;
   totals: { ingreso: number; gasto: number; ahorro: number };
   recentTransactions: {
     id: string;
@@ -49,10 +54,18 @@ export default function DashboardSection({
   startingSavings,
   totalContributions,
   formatCurrency,
+  activeMonth,
+  liquidBalance,
   totals,
   carryOver = 0,
+  cashPool,
+  balanceAnchor = null,
+  onUpdateBalanceAnchor,
   recentTransactions,
 }: DashboardSectionProps) {
+  const [isCalibrating, setIsCalibrating] = useState(false);
+  const [anchorInput, setAnchorInput] = useState('');
+  const [anchorDateInput, setAnchorDateInput] = useState('');
   const expensesFromSavings = (
     allExpenses && allExpenses.length > 0 ? allExpenses : expenses
   )
@@ -154,25 +167,62 @@ export default function DashboardSection({
     .filter((e) => e.topicId === 'topic_1787580821277')
     .reduce((sum, e) => sum + e.amount, 0);
 
-  // Net old credit card debt paid this month beyond this month's new TC consumption
-  const netPriorTcDebtPaidThisMonth = Math.max(
-    0,
-    tcPaymentsMonth - creditPurchasesMonth
-  );
-
-  // Disponible Real para Gastar (Proyectado del Mes):
-  // Saldo del mes anterior + Ingresos del mes - Ahorro del mes - (Topes Planeados + Excesos sobre Topes
-  // + Gastos sin tope + Deuda TC anterior pagada este mes)
-  const disponibleRealParaGastar = Math.max(
+  // Disponible real para gastar (Liquidez real en cuentas y efectivo):
+  // Separado de los topes planeados del mes. Solo resta movimientos que
+  // realmente sacan plata de la cuenta o efectivo (Débito, Efectivo, Pagos a TC, Ahorro),
+  // nunca compras con TC sin pagar ni topes completos proyectados.
+  const fallbackLiquidBalance = Math.max(
     0,
     carryOver +
       totals.ingreso -
       totals.ahorro -
-      totalBudgetLimit -
-      overBudgetTotal -
-      unbudgetedSpendMonth -
-      netPriorTcDebtPaidThisMonth
+      debitAndCashMonth -
+      tcPaymentsMonth
   );
+  const disponibleRealParaGastar =
+    liquidBalance !== undefined
+      ? Math.max(0, liquidBalance)
+      : fallbackLiquidBalance;
+
+  const anchorMonth = balanceAnchor?.effectiveDate
+    ? balanceAnchor.effectiveDate.slice(0, 7)
+    : '';
+  const isAnchorActiveInView = Boolean(
+    balanceAnchor &&
+      balanceAnchor.effectiveDate &&
+      (activeMonth === 'all' || activeMonth >= anchorMonth)
+  );
+  const positiveCash = Math.max(0, cashPool);
+  const digitalLiquidBalance = Math.max(
+    0,
+    disponibleRealParaGastar - positiveCash
+  );
+  // Used inside Topes del mes to inform planning without overwriting liquid cash:
+  const projectedBudgetMargin =
+    totals.ingreso - totals.ahorro - totalBudgetLimit - overBudgetTotal - unbudgetedSpendMonth;
+
+  const openCalibration = () => {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
+      .toISOString()
+      .split('T')[0];
+    setAnchorInput(String(Math.round(disponibleRealParaGastar)));
+    setAnchorDateInput(balanceAnchor?.effectiveDate || yesterday);
+    setIsCalibrating(true);
+  };
+
+  const handleSaveCalibration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateBalanceAnchor) return;
+    const parsed = parseFormattedNumber(anchorInput);
+    if (!Number.isFinite(parsed) || parsed < 0 || !anchorDateInput) return;
+    await onUpdateBalanceAnchor({
+      amount: Math.round(parsed),
+      effectiveDate: anchorDateInput,
+      cashAmount: 0,
+      updatedAt: new Date().toISOString(),
+    });
+    setIsCalibrating(false);
+  };
 
   const unpaidCreditPurchases = historySource.filter(
     (e) =>
@@ -239,7 +289,7 @@ export default function DashboardSection({
       <section className="rounded-3xl border border-border bg-card p-6 md:p-8">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-emerald-400">
                 Disponible real para gastar
               </p>
@@ -248,34 +298,125 @@ export default function DashboardSection({
                 title="Disponible real para gastar"
               >
                 <p>
-                  Es lo que te queda libre este mes, después de separar tus
-                  topes planeados y tu ahorro.
+                  Es el dinero líquido real que tienes disponible hoy en cuentas
+                  y efectivo, separado de tus topes planeados del mes.
                 </p>
                 <p className="mt-2">
-                  Cálculo:{' '}
-                  {carryOver > 0
-                    ? `Saldo del mes anterior (${formatCurrency(carryOver)}) + `
-                    : ''}
-                  Ingresos ({formatCurrency(totals.ingreso)}) − Ahorro mes (
-                  {formatCurrency(totals.ahorro)}) − Topes planeados (
-                  {formatCurrency(totalBudgetLimit)}) − Excesos fuera de tope (
-                  {formatCurrency(overBudgetTotal)})
-                  {unbudgetedSpendMonth > 0
-                    ? ` − Gastos sin tope (${formatCurrency(unbudgetedSpendMonth)})`
-                    : ''}
-                  {netPriorTcDebtPaidThisMonth > 0
-                    ? ` − Deuda TC anterior pagada (${formatCurrency(netPriorTcDebtPaidThisMonth)})`
-                    : ''}
+                  {isAnchorActiveInView && balanceAnchor ? (
+                    <>
+                      Cálculo: Saldo calibrado ({formatCurrency(balanceAnchor.amount)}{' '}
+                      al {balanceAnchor.effectiveDate}) + Ingresos confirmados
+                      posteriores − Gastos Débito/Efectivo, pagos a TC y ahorros
+                      posteriores. Las compras con TC sin pagar no restan aquí.
+                    </>
+                  ) : (
+                    <>
+                      Cálculo:{' '}
+                      {carryOver > 0
+                        ? `Saldo del mes anterior (${formatCurrency(carryOver)}) + `
+                        : ''}
+                      Ingresos ({formatCurrency(totals.ingreso)}) − Ahorro mes (
+                      {formatCurrency(totals.ahorro)}) − Débito/Efectivo (
+                      {formatCurrency(debitAndCashMonth)})
+                      {tcPaymentsMonth > 0
+                        ? ` − Pagos a TC (${formatCurrency(tcPaymentsMonth)})`
+                        : ''}
+                      . Las compras con TC no restan aquí hasta que las pagues.
+                    </>
+                  )}
                 </p>
               </InfoTip>
+              {onUpdateBalanceAnchor && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    isCalibrating ? setIsCalibrating(false) : openCalibration()
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
+                >
+                  <SlidersHorizontal className="size-3" />
+                  Calibrar saldo
+                </button>
+              )}
             </div>
             <p className="mt-1 font-display text-5xl font-bold tracking-tight text-foreground">
               {formatCurrency(disponibleRealParaGastar)}
             </p>
-            {carryOver > 0 && (
-              <p className="text-xs font-medium text-muted-foreground">
+            {isAnchorActiveInView && balanceAnchor ? (
+              <p className="mt-1 text-xs font-medium text-muted-foreground">
+                {`Calibrado al ${balanceAnchor.effectiveDate} · Cuentas: ${formatCurrency(digitalLiquidBalance)} · Efectivo: ${formatCurrency(positiveCash)}`}
+              </p>
+            ) : carryOver > 0 ? (
+              <p className="mt-1 text-xs font-medium text-muted-foreground">
                 {`Incluye ${formatCurrency(carryOver)} del mes anterior`}
               </p>
+            ) : null}
+            {isCalibrating && onUpdateBalanceAnchor && (
+              <form
+                onSubmit={handleSaveCalibration}
+                className="mt-3 rounded-2xl border border-border bg-background/80 p-3.5 space-y-2.5 max-w-md"
+              >
+                <p className="text-xs font-semibold text-foreground">
+                  Ajustar saldo real disponible
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Define cuánto dinero líquido real tienes al cierre de una fecha
+                  de corte. Todo lo que registres después en débito, pagos TC o
+                  ingresos ajustará este valor automáticamente.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-medium text-muted-foreground mb-1">
+                      Saldo real (COP)
+                    </label>
+                    <input
+                      type="text"
+                      value={anchorInput}
+                      onChange={(e) => setAnchorInput(e.target.value)}
+                      placeholder="302000"
+                      className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-muted-foreground mb-1">
+                      Al cierre del día
+                    </label>
+                    <input
+                      type="date"
+                      value={anchorDateInput}
+                      onChange={(e) => setAnchorDateInput(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                  >
+                    Guardar saldo real
+                  </button>
+                  {balanceAnchor && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onUpdateBalanceAnchor(null);
+                        setIsCalibrating(false);
+                      }}
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Quitar calibración
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsCalibrating(false)}
+                    className="ml-auto text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
             )}
             <p className="mt-1 text-xs text-muted-foreground">
               Ahorro en metas:{' '}
@@ -368,6 +509,21 @@ export default function DashboardSection({
             <span className="font-semibold text-rose-400">
               {formatCurrency(overBudgetTotal)}
             </span>
+            {totals.ingreso > 0 && (
+              <>
+                {' '}
+                · Margen vs. ingresos del mes:{' '}
+                <span
+                  className={`font-semibold ${
+                    projectedBudgetMargin >= 0
+                      ? 'text-emerald-400'
+                      : 'text-amber-400'
+                  }`}
+                >
+                  {formatCurrency(projectedBudgetMargin)}
+                </span>
+              </>
+            )}
           </p>
         </div>
 

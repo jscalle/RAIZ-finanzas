@@ -450,6 +450,149 @@ describe('mathEngine', () => {
       expect(r.confirmedDigitalIncomes).toBe(1_000_000_000);
       expect(r.capitalDisponible).toBe(1_500_000_000);
     });
+
+    it('should NOT subtract CREDITO purchases from liquid balance, while subtracting DEBITO and TC payments', () => {
+      const incomes: Income[] = [
+        {
+          id: 'i1',
+          date: '2026-10-20',
+          description: 'Salary',
+          amount: 5000000,
+          method: 'DIGITAL',
+          confirmed: true,
+          topicId: 'topic_salario',
+        },
+      ];
+      const expenses: Expense[] = [
+        {
+          id: 'e1',
+          date: '2026-10-22',
+          description: 'Mercado con TC',
+          amount: 1200000,
+          source: 'INGRESOS',
+          paymentMethod: 'CREDITO',
+          confirmed: true,
+          topicId: 'topic_comida',
+        },
+        {
+          id: 'e2',
+          date: '2026-10-25',
+          description: 'Gasolina débito',
+          amount: 200000,
+          source: 'INGRESOS',
+          paymentMethod: 'DEBITO',
+          confirmed: true,
+          topicId: 'topic_transporte',
+        },
+        {
+          id: 'e3',
+          date: '2026-11-01',
+          description: 'Pago TC',
+          amount: 1200000,
+          source: 'INGRESOS',
+          paymentMethod: 'DEBITO',
+          confirmed: true,
+          topicId: 'topic_1787580821277',
+        },
+      ];
+      const r = calculateFinancials(incomes, expenses, [], [], 0);
+      // Only DEBITO (200k) + Pago TC (1.2M) leave the bank = 1.4M, NOT 2.6M!
+      expect(r.digitalExpensesFromIncomes).toBe(1400000);
+      expect(r.liquidBalance).toBe(3600000);
+    });
+
+    it('should apply balanceAnchor from effectiveDate onwards without altering prior months', () => {
+      const incomes: Income[] = [
+        {
+          id: 'i_oct',
+          date: '2026-10-20',
+          description: 'Oct',
+          amount: 2000000,
+          method: 'DIGITAL',
+          confirmed: true,
+          topicId: 't1',
+        },
+        {
+          id: 'i_nov_future',
+          date: '2026-11-20',
+          description: 'Nov pending',
+          amount: 4800000,
+          method: 'DIGITAL',
+          confirmed: false,
+          topicId: 't1',
+        },
+      ];
+      const expenses: Expense[] = [
+        {
+          id: 'e_oct',
+          date: '2026-10-25',
+          description: 'Old drift',
+          amount: 1900000,
+          source: 'INGRESOS',
+          paymentMethod: 'DEBITO',
+          confirmed: true,
+          topicId: 't2',
+        },
+        {
+          id: 'e_nov_before',
+          date: '2026-11-13',
+          description: 'Before anchor',
+          amount: 50000,
+          source: 'INGRESOS',
+          paymentMethod: 'DEBITO',
+          confirmed: true,
+          topicId: 't2',
+        },
+        {
+          id: 'e_nov_after',
+          date: '2026-11-16',
+          description: 'After anchor debit',
+          amount: 40000,
+          source: 'INGRESOS',
+          paymentMethod: 'DEBITO',
+          confirmed: true,
+          topicId: 't2',
+        },
+        {
+          id: 'e_nov_tc_after',
+          date: '2026-11-16',
+          description: 'After anchor TC',
+          amount: 100000,
+          source: 'INGRESOS',
+          paymentMethod: 'CREDITO',
+          confirmed: true,
+          topicId: 't2',
+        },
+      ];
+      const anchor = { amount: 302000, effectiveDate: '2026-11-14', cashAmount: 0 };
+
+      // Viewing October ignores November's anchor
+      const oct = calculateFinancials(
+        incomes.filter((i) => i.date.slice(0, 7) <= '2026-10'),
+        expenses.filter((e) => e.date.slice(0, 7) <= '2026-10'),
+        [],
+        [],
+        1000,
+        anchor,
+        '2026-10'
+      );
+      expect(oct.anchorActive).toBe(false);
+      expect(oct.liquidBalance).toBe(100000);
+
+      // Viewing November uses 302.000 anchor and only subtracts post-anchor DEBITO (40k), not TC (100k)
+      const nov = calculateFinancials(
+        incomes,
+        expenses,
+        [],
+        [],
+        1000,
+        anchor,
+        '2026-11'
+      );
+      expect(nov.anchorActive).toBe(true);
+      expect(nov.liquidBalance).toBe(262000);
+      expect(nov.totalSavingsPool).toBe(1000);
+    });
   });
 
   describe('calculateGoalProgress additional cases', () => {

@@ -63,14 +63,14 @@ service cloud.firestore {
         (!spaceId.matches('espacio_u_.*') ||
           spaceId == 'espacio_u_' + request.auth.uid.lower());
       // The owner updates anything but the ownership. Non-owner members may
-      // only change the shared savingsPool / startingSavings, never members.
+      // only change the shared savings / balance anchor fields, never members.
       allow update: if isAuthenticated() && (
         (isOwnerOf(resource.data) &&
           !resource.data.diff(request.resource.data).affectedKeys()
             .hasAny(['ownerUid', 'ownerId'])) ||
         (isMemberOf(resource.data) &&
           resource.data.diff(request.resource.data).affectedKeys()
-            .hasOnly(['savingsPool', 'startingSavings']))
+            .hasOnly(['savingsPool', 'startingSavings', 'balanceAnchor']))
       );
       allow delete: if isAuthenticated() && isOwnerOf(resource.data);
 

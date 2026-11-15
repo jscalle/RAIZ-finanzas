@@ -1,3 +1,14 @@
+export interface BalanceAnchor {
+  /** Real liquid balance (bank accounts + cash) at the end of `effectiveDate`. */
+  amount: number;
+  /** ISO date `YYYY-MM-DD`. Confirmed movements with `date > effectiveDate` adjust `amount`. */
+  effectiveDate: string;
+  /** Optional portion of `amount` held in physical cash (defaults to 0). */
+  cashAmount?: number;
+  note?: string;
+  updatedAt?: string;
+}
+
 export interface Topic {
   id: string;
   name: string;

@@ -226,12 +226,13 @@ describe('spaces/{spaceId}', () => {
     await assertSucceeds(deleteDoc(doc(db, 'spaces', SPACE)));
   });
 
-  it('lets a non-owner member update only the savings fields', async () => {
+  it('lets a non-owner member update only the savings and balance anchor fields', async () => {
     const db = asUser(MEMBER);
     await assertSucceeds(
       updateDoc(doc(db, 'spaces', SPACE), {
         startingSavings: 2000,
         savingsPool: 5,
+        balanceAnchor: { amount: 302000, effectiveDate: '2026-11-14' },
       })
     );
     await assertFails(

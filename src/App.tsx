@@ -31,6 +31,7 @@ import {
   SavingContribution,
   Withdrawal,
   PendingTransaction,
+  BalanceAnchor,
 } from './types';
 import DashboardSection from './components/DashboardSection';
 import { PendingTransactionsBanner } from './components/PendingTransactionsBanner';
@@ -117,6 +118,7 @@ import {
   initAuth,
   getOrCreateSpace,
   updateSpaceSavings,
+  updateSpaceBalanceAnchor,
   saveSpaceDocument,
   deleteSpaceDocument,
   syncSpaceSubcollection,
@@ -1333,19 +1335,23 @@ export default function App() {
       : withdrawals.filter((w) => w.date.substring(0, 7) <= activeMonth);
 
   // Helper for formatting
+  const activeBalanceAnchor = spaceInfo?.balanceAnchor ?? null;
   const calculateDerivedState = () => {
     return calculateFinancials(
       cumulativeIncomes,
       cumulativeExpenses,
       cumulativeContributions,
       cumulativeWithdrawals,
-      startingSavings
+      startingSavings,
+      activeBalanceAnchor,
+      activeMonth
     );
   };
 
   const {
     cashPool,
     currentIncomesPool,
+    liquidBalance,
     capitalDisponible,
     totalContributions,
   } = calculateDerivedState();
@@ -1354,17 +1360,39 @@ export default function App() {
   // end of the previous month, so it counts as available in the month being viewed.
   const carryOver = (() => {
     if (activeMonth === 'all') return 0;
+    const prevMonth = decrementMonth(activeMonth);
     const upToPrevious = (date: string) =>
-      date.substring(0, 7) <= decrementMonth(activeMonth);
+      date.substring(0, 7) <= prevMonth;
     const previous = calculateFinancials(
       incomes.filter((i) => upToPrevious(i.date)),
       expenses.filter((e) => upToPrevious(e.date)),
       contributions.filter((c) => upToPrevious(c.date)),
       withdrawals.filter((w) => upToPrevious(w.date)),
-      startingSavings
+      startingSavings,
+      activeBalanceAnchor,
+      prevMonth
     );
-    return Math.max(0, previous.currentIncomesPool + previous.cashPool);
+    return previous.liquidBalance;
   })();
+
+  const handleUpdateBalanceAnchor = async (anchor: BalanceAnchor | null) => {
+    setSpaceInfo((prev) =>
+      prev ? { ...prev, balanceAnchor: anchor } : prev
+    );
+    if (syncEnabled && currentSpaceId) {
+      try {
+        await updateSpaceBalanceAnchor(currentSpaceId, anchor);
+        setToast({
+          message: anchor
+            ? `Saldo real calibrado a ${formatCurrency(anchor.amount)} desde el ${anchor.effectiveDate}.`
+            : 'Calibración de saldo eliminada. Se restauró el cálculo histórico completo.',
+          type: 'success',
+        });
+      } catch (err) {
+        reportCloudWriteFailure(err);
+      }
+    }
+  };
 
   // Monthly flow arrays (only transactions inside the current activeMonth)
   const filteredIncomes =
@@ -3025,8 +3053,11 @@ export default function App() {
                   activeMonth={activeMonth}
                   setActiveMonth={setActiveMonth}
                   capitalDisponible={capitalDisponible}
+                  liquidBalance={liquidBalance}
                   carryOver={carryOver}
                   cashPool={cashPool}
+                  balanceAnchor={activeBalanceAnchor}
+                  onUpdateBalanceAnchor={handleUpdateBalanceAnchor}
                   totals={totals}
                   recentTransactions={recentTransactions}
                 />
