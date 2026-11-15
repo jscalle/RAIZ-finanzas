@@ -293,6 +293,66 @@ export function isFinancialNotification(event: BankNotificationEvent): boolean {
 }
 
 /**
+ * Parses monetary tokens from both Colombian format (`1.189.258,00`, `62.900`, `1.250,50`)
+ * and US / Bancolombia-transfer format (`139,000`, `190,868.00`, `250,000.00`, `400,654.69`)
+ * so thousands separated by commas (e.g. `$139,000`) are never truncated to `139`.
+ */
+export function parseColombianCurrencyAmount(rawToken: string): number {
+  const cleaned = rawToken.trim().replace(/[^0-9.,]/g, '');
+  if (!cleaned) return 0;
+
+  const lastDot = cleaned.lastIndexOf('.');
+  const lastComma = cleaned.lastIndexOf(',');
+  const dotCount = (cleaned.match(/\./g) || []).length;
+  const commaCount = (cleaned.match(/,/g) || []).length;
+
+  let normalized: string;
+
+  if (lastDot !== -1 && lastComma !== -1) {
+    // Both separators present: the rightmost separator is decimal iff it has 1-2 trailing digits.
+    if (lastComma > lastDot) {
+      const decimals = cleaned.slice(lastComma + 1);
+      normalized =
+        decimals.length <= 2
+          ? cleaned.replace(/\./g, '').replace(',', '.')
+          : cleaned.replace(/[.,]/g, '');
+    } else {
+      const decimals = cleaned.slice(lastDot + 1);
+      normalized =
+        decimals.length <= 2
+          ? cleaned.replace(/,/g, '')
+          : cleaned.replace(/[.,]/g, '');
+    }
+  } else if (commaCount > 0) {
+    const decimals = cleaned.slice(lastComma + 1);
+    // Multiple commas (1,250,000) or single comma followed by 3 digits (139,000) -> thousands separator.
+    if (commaCount > 1 || decimals.length === 3) {
+      normalized = cleaned.replace(/,/g, '');
+    } else if (decimals.length <= 2) {
+      normalized = cleaned.replace(',', '.');
+    } else {
+      normalized = cleaned.replace(/,/g, '');
+    }
+  } else if (dotCount > 0) {
+    const decimals = cleaned.slice(lastDot + 1);
+    // Multiple dots (1.250.000) or single dot followed by 3 digits (62.900) -> thousands separator.
+    if (dotCount > 1 || decimals.length === 3) {
+      normalized = cleaned.replace(/\./g, '');
+    } else if (decimals.length <= 2) {
+      normalized = cleaned;
+    } else {
+      normalized = cleaned.replace(/\./g, '');
+    }
+  } else {
+    normalized = cleaned;
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return Math.round(parsed * 100) / 100;
+}
+
+/**
  * Deterministic fallback parser for Colombian bank SMS / Push notifications when offline
  * or when AI returns no amount.
  */
@@ -308,51 +368,68 @@ export function parseBankNotificationFallback(rawText: string): {
   const text = rawText.trim();
   if (!text) return null;
 
+  const hasCurrencyOrTxVerb =
+    /(?:\$|COP|compra(?:ste)?|pag(?:o|aste)|transfer(?:encia|iste)|recibiste|retir(?:o|aste)|abono|consignaci[oó]n|dep[oó]sito|gast[oó]|ingres[oó])/i.test(
+      text
+    );
+  if (!hasCurrencyOrTxVerb) return null;
+
   const cardMatch = text.match(
-    /(?:\*+|terminada\s+en\s+|t\.?\s*(?:d[eé]b(?:ito)?|cr[eé]d(?:ito)?)\s*\*?)\s*(\d{3,4})\b/i
+    /(?:\*+|terminada\s+en\s+|producto\s*\*?|t\.?\s*(?:d[eé]b(?:ito)?|cr[eé]d(?:ito)?)\s*\*?)\s*(\d{3,4})\b/i
   );
   const cardLast4 = cardMatch ? cardMatch[1] : undefined;
 
-  // Extract date if present in SMS (e.g., "el 08/11/2026" or "2026-11-08")
+  // Extract date if present in SMS (e.g., "el 08/11/2026", "el 08/11/26", or "2026-11-08")
   let extractedDate: string | undefined;
-  const dmyMatch = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+  const dmyMatch = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-]((?:20)?\d{2})\b/);
   const ymdMatch = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (dmyMatch) {
-    const [, dd, mm, yyyy] = dmyMatch;
+    const [, dd, mm, rawYear] = dmyMatch;
+    const yyyy = rawYear.length === 2 ? `20${rawYear}` : rawYear;
     extractedDate = `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
   } else if (ymdMatch) {
     extractedDate = ymdMatch[0];
   }
 
-  // Strip card ending patterns (like *7170 or "terminada en 4321") and dates/times so they are never mistaken for amounts
+  // Strip card/account endings, phone numbers, key IDs, and dates/times so they are never mistaken for amounts
   const textWithoutCardDigits = text
     .replace(
-      /(?:\*+|terminada\s+en\s+|cta\.?\s*\*?|t\.?\s*(?:d[eé]b(?:ito)?|cr[eé]d(?:ito)?)\s*\*?)\s*\d{3,4}\b/gi,
+      /(?:\*+|terminada\s+en\s+|cta\.?\s*\*?|cuenta\s*\*?|producto\s*\*?|llave\s*\*?|t\.?\s*(?:d[eé]b(?:ito)?|cr[eé]d(?:ito)?)\s*\*?)\s*\d{3,16}\b/gi,
       ' '
     )
-    .replace(/\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b/g, ' ')
+    .replace(/\b018000\d{5,7}\b/g, ' ')
+    .replace(/\b60\d{8}\b/g, ' ')
+    .replace(/\b\d{1,2}[/-]\d{1,2}[/-](?:20)?\d{2}\b/g, ' ')
     .replace(/\b20\d{2}-\d{2}-\d{2}\b/g, ' ')
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
 
-  // Match Colombian peso amounts like $45.000, $1.250.000,00, COP 50000, "por 48.500", or bare formatted numbers
-  const amountMatch =
-    textWithoutCardDigits.match(/\$\s*([\d.]+(?:,\d{1,2})?)/i) ||
-    textWithoutCardDigits.match(/\$\s*([\d,]+(?:\.\d{1,2})?)/i) ||
-    textWithoutCardDigits.match(/COP\s*([\d.,]+)/i) ||
-    textWithoutCardDigits.match(
-      /(?:por|valor|monto|compra|compraste|pagaste|transferiste|recibiste|abono|retiro)\s+(?:de\s+|por\s+)?\$?\s*([\d.]+(?:,\d{1,2})?|\d{4,9})/i
-    ) ||
-    textWithoutCardDigits.match(/\b(\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?\b/) ||
-    textWithoutCardDigits.match(/\b(\d{4,9})\b/);
+  // Match Colombian and US-formatted currency tokens across all Bancolombia/Nequi/Davivienda/Bre-b variants
+  const explicitCurrencyMatch = textWithoutCardDigits.match(
+    /(?:\$|COP\s*\$?)\s*(\d+(?:[.,]\d+)*)/i
+  );
+  const verbAmountMatch = textWithoutCardDigits.match(
+    /(?:por|valor|monto|compra|compraste|pagaste|transferiste|recibiste|retiraste|abono|retiro)\s+(?:de\s+|por\s+)?(?:\$|COP\s*\$?)?\s*(\d+(?:[.,]\d+)*|\d{4,9})/i
+  );
+  const formattedThousandsMatch = textWithoutCardDigits.match(
+    /\b(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)\b/
+  );
+  const bareAmountMatch = textWithoutCardDigits.match(/\b(\d{4,9})\b/);
 
-  if (!amountMatch) return null;
+  const rawToken =
+    explicitCurrencyMatch?.[1] ??
+    verbAmountMatch?.[1] ??
+    formattedThousandsMatch?.[1] ??
+    bareAmountMatch?.[1];
 
-  const normalizedDigits = amountMatch[1]
-    .replace(/\./g, '')
-    .replace(/,\d{1,2}$/, '')
-    .replace(/,/g, '');
-  const amount = parseInt(normalizedDigits, 10);
+  if (!rawToken) return null;
+
+  const amount = parseColombianCurrencyAmount(rawToken);
   if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  // Reject bare 4-digit calendar years (e.g. "antes de terminar 2026") when there is no $ / COP marker
+  if (!explicitCurrencyMatch && amount >= 2020 && amount <= 2039 && /^\d{4}$/.test(rawToken.trim())) {
+    return null;
+  }
 
   const isIncome =
     /(recibiste|abono\s+a\s+tu\s+cuenta|consignaci[oó]n|n[oó]mina|te enviaron|transferencia recibida|dep[oó]sito)/i.test(
@@ -371,9 +448,10 @@ export function parseBankNotificationFallback(rawText: string): {
       text
     );
 
-  // Try to extract merchant after "en " or "a "
-  const merchantMatch = text.match(
-    /\b(?:en|comercio|a)\s+([A-Z0-9ÁÉÍÓÚÑ][A-Za-z0-9ÁÉÍÓÚÑáéíóúñ\s.*&-]{2,36}?)(?:\s+(?:el|por|con|desde|hora|\d{2}[/:])|[.,;]|$)/i
+  // Try to extract merchant after "en " or "comercio " or "a " (skipping time filler "a las")
+  const textForMerchant = text.replace(/\ba\s+las\b/gi, ' ');
+  const merchantMatch = textForMerchant.match(
+    /\b(?:en|comercio|a)\s+([A-Z0-9ÁÉÍÓÚÑ][A-Za-z0-9ÁÉÍÓÚÑáéíóúñ\s._*&-]{2,36}?)(?:\s+(?:el|por|con|desde|de\s+tu|hora|\d{2}[/:])|[.,;]|$)/i
   );
   const bankMatch = text.match(
     /\b(Bancolombia|Davivienda|Nequi|DaviPlata|Nu|Lulo\s*Bank|BBVA)\b/i

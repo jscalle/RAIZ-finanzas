@@ -1,4 +1,5 @@
 // Regex-based fallback used when Gemini is unavailable. Moved verbatim out of server.ts.
+import { parseColombianCurrencyAmount } from "../src/lib/notificationAutomation";
 
 export function buildLocalFallbackResult(
   text: string,
@@ -89,10 +90,10 @@ export function buildLocalFallbackResult(
     const isIncome = /ingreso|abono|recib[ií]|salario|n[oó]mina|pagaron/i.test(line);
     const isCredit = /\btc\b|cr[eé]dito|tarjeta de cr[eé]dito/i.test(line);
     const isCash = /efectivo|cash/i.test(line);
-    const amountMatch = line.match(/(?:\$|cop)?\s*(\d{1,3}(?:[\.,]\d{3})+|\d{4,})/i);
+    const amountMatch = line.match(/(?:\$|cop\s*\$?)?\s*(\d+(?:[.,]\d+)+|\d{4,})/i);
     let amount = 0;
     if (amountMatch) {
-      amount = parseFloat(amountMatch[1].replace(/[\.,]/g, "")) || 0;
+      amount = parseColombianCurrencyAmount(amountMatch[1]);
     }
     const matchedTopic =
       topics.find((t) => line.toLowerCase().includes(t.name.toLowerCase())) ||
@@ -131,7 +132,7 @@ export function buildLocalFallbackResult(
 
     const cleanDesc =
       line
-        .replace(/(?:\$|cop)?\s*(\d{1,3}(?:[\.,]\d{3})+|\d{4,})/gi, "")
+        .replace(/(?:\$|cop\s*\$?)?\s*(\d+(?:[.,]\d+)+|\d{4,})/gi, "")
         .replace(/\b(con|en|por|de|el|la|los|las|tc|cr[eé]dito|d[eé]bito|efectivo|pesos|cop)\b/gi, " ")
         .replace(/\s+/g, " ")
         .trim() || "Movimiento Telegram";

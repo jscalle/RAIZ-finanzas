@@ -256,4 +256,61 @@ describe('iOS Shortcut background webhook (/api/automation/ios-shortcut)', () =>
       status: 'PENDING',
     });
   });
+
+  it('parses US-style comma thousands ($139,000 / $190,868.00) in Bancolombia transfer and bill SMS without truncating to hundreds', async () => {
+    const { db, writes } = createFakeDb({
+      'spaces/espacio_u_1': {
+        name: 'Personal',
+        code: 'ESP-3GF5A9',
+        ownerUid: 'u_1',
+        members: ['u_1'],
+      },
+      'spaces/espacio_u_1/topics/t_servicios': {
+        id: 't_servicios',
+        name: 'Servicios Públicos',
+        type: 'EXPENSE',
+      },
+    });
+
+    const transferRes = await handleIosShortcutNotification(
+      {
+        getDb: () => db,
+        now: () => new Date('2026-11-15T21:06:00.000Z'),
+        newId: () => 'tr139',
+      },
+      {
+        code: 'ESP-3GF5A9',
+        text: 'Bancolombia: Transferiste $139,000 desde tu cuenta *1234 a la cuenta *27700000001 el 15/11/2026 a las 16:06. Dudas al 018000931987.',
+      }
+    );
+
+    expect(transferRes.httpStatus).toBe(200);
+    expect(writes[0].data).toMatchObject({
+      type: 'EXPENSE',
+      amount: 139000,
+      paymentMethod: 'DEBITO',
+      date: '2026-11-15',
+    });
+
+    const billRes = await handleIosShortcutNotification(
+      {
+        getDb: () => db,
+        now: () => new Date('2026-11-13T22:20:00.000Z'),
+        newId: () => 'epm190',
+      },
+      {
+        code: 'ESP-3GF5A9',
+        text: 'Bancolombia: Pagaste $190,868.00 a Epm servicios p desde tu producto *1234 el 13/11/2026 16:16. Estamos cerca',
+      }
+    );
+
+    expect(billRes.httpStatus).toBe(200);
+    expect(writes[1].data).toMatchObject({
+      type: 'EXPENSE',
+      amount: 190868,
+      category: 'Servicios Públicos',
+      paymentMethod: 'DEBITO',
+      date: '2026-11-13',
+    });
+  });
 });
