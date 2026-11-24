@@ -50,6 +50,7 @@ export const assistantResponseSchema = {
           description: { type: Type.STRING },
           category: { type: Type.STRING },
           paymentMethod: { type: Type.STRING },
+          fundingSource: { type: Type.STRING },
           date: { type: Type.STRING },
           explanation: { type: Type.STRING },
         },
@@ -102,7 +103,7 @@ Instrucciones clave:
    - Extrae todas las transacciones nuevas en "transactions".
    - En "explanation", incluye brevemente qué entendiste (y si fue por audio, pon: "🎙️ Audio transcrito: ...").
    - Si pide comparar contra sus registros actuales para no duplicar, omite las que ya aparezcan en "Últimos movimientos registrados" y explícalo en "skippedSummary".
-   - Lee con máxima precisión el monto numérico (amount), asigna una categoría exacta de la lista [${topicNames}], el método ("DEBITO", "CREDITO", "EFECTIVO", "DIGITAL") y la fecha YYYY-MM-DD.
+   - Lee con máxima precisión el monto numérico (amount), asigna una categoría exacta de la lista [${topicNames}], el método ("DEBITO", "CREDITO", "EFECTIVO", "DIGITAL"), el origen ("INGRESOS" por defecto, o "AHORROS" si el usuario indica explícitamente que salió de ahorros/fondo de emergencia) y la fecha YYYY-MM-DD.
 
 Mensaje de texto adicional del usuario: "${text ? text.slice(0, 2000) : "(Nota de voz / imagen adjunta sin texto)"}"`;
   return extraInstructions ? `${prompt}\n\n${extraInstructions}` : prompt;
@@ -170,6 +171,7 @@ export type AssistantDraft = {
   category: string;
   topicId: string;
   paymentMethod: string;
+  fundingSource?: 'INGRESOS' | 'AHORROS';
   date: string;
   explanation: string;
   // The client treats this status as the pending-draft marker (src/App.tsx), so
@@ -206,6 +208,10 @@ export function buildDrafts(input: {
       category: matchedTopic ? matchedTopic.name : 'Sin categoría',
       topicId: matchedTopic ? matchedTopic.id : '',
       paymentMethod: parsed.paymentMethod || (isIncome ? 'DIGITAL' : 'DEBITO'),
+      ...(!isIncome &&
+      String(parsed.fundingSource || '').toUpperCase() === 'AHORROS'
+        ? { fundingSource: 'AHORROS' as const }
+        : {}),
       date: normalizeDateToISO(parsed.date || todayISO),
       explanation:
         txList.length > 1

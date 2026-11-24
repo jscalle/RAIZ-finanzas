@@ -142,6 +142,53 @@ describe('mathEngine', () => {
       expect(result.capitalDisponible).toBe(1400);
     });
 
+    it('never subtracts EFECTIVO expenses funded from AHORROS from cashPool or liquidBalance', () => {
+      const result = calculateFinancials(
+        [
+          {
+            id: 'i1',
+            date: '2026-11-20',
+            description: 'Nómina',
+            amount: 4000000,
+            method: 'DIGITAL',
+            confirmed: true,
+            topicId: 'topic_salario',
+          },
+        ],
+        [
+          {
+            id: 'e1',
+            date: '2026-11-23',
+            description: 'Tiquete viaje',
+            amount: 3588743,
+            source: 'AHORROS',
+            paymentMethod: 'EFECTIVO',
+            confirmed: true,
+            topicId: 'topic_1785985166584',
+          },
+        ],
+        [
+          {
+            id: 'c1',
+            goalId: 'g1',
+            date: '2026-10-20',
+            amount: 4500000,
+            description: 'Ahorro acumulado',
+          },
+        ],
+        [],
+        0,
+        { amount: 224000, effectiveDate: '2026-11-16', cashAmount: 0 },
+        '2026-11'
+      );
+
+      expect(result.cashExpenses).toBe(0);
+      expect(result.cashPool).toBe(0);
+      expect(result.liquidBalance).toBe(4224000);
+      expect(result.expensesFromSavings).toBe(3588743);
+      expect(result.totalSavingsPool).toBe(4500000 - 3588743);
+    });
+
     it('should distinguish historical cumulative accumulation from bounded flow', () => {
       const incomes: Income[] = [
         {
@@ -417,7 +464,7 @@ describe('mathEngine', () => {
       expect(r.cashPool).toBe(-200);
     });
 
-    it('should count cash expenses regardless of their source bucket', () => {
+    it('should exclude AHORROS-funded cash expenses from cashPool to avoid double deduction', () => {
       const expenses: Expense[] = [
         {
           id: '1',
@@ -430,8 +477,11 @@ describe('mathEngine', () => {
           topicId: 't1',
         },
       ];
-      const r = calculateFinancials([], expenses, [], [], 0);
-      expect(r.cashExpenses).toBe(70);
+      const r = calculateFinancials([], expenses, [], [], 200);
+      expect(r.cashExpenses).toBe(0);
+      expect(r.cashPool).toBe(0);
+      expect(r.expensesFromSavings).toBe(70);
+      expect(r.totalSavingsPool).toBe(130);
     });
 
     it('should handle large magnitude figures without overflow', () => {
@@ -834,5 +884,18 @@ describe('budgetByCategory', () => {
       exceededCount: 1,
     });
     expect(summary.percent).toBeCloseTo(80);
+  });
+
+  it('excludes expenses funded from AHORROS from monthly category limits', () => {
+    const { rows, summary } = budgetByCategory(
+      [
+        exp('food', 50),
+        { ...exp('food', 3500000), source: 'AHORROS' },
+      ],
+      [budgetedTopic('food', 'Comida', 100)]
+    );
+    expect(rows[0].spent).toBe(50);
+    expect(rows[0].status).toBe('normal');
+    expect(summary.totalSpent).toBe(50);
   });
 });

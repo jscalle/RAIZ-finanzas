@@ -123,7 +123,7 @@ export default function DashboardSection({
   for (const t of budgetedTopics) {
     const limit = t.monthlyLimit || 0;
     const spentInCat = confirmedMonthExpenses
-      .filter((e) => e.topicId === t.id)
+      .filter((e) => e.topicId === t.id && e.source !== 'AHORROS')
       .reduce((sum, e) => sum + e.amount, 0);
     if (spentInCat > limit) {
       overBudgetTotal += spentInCat - limit;
@@ -152,7 +152,9 @@ export default function DashboardSection({
   const debitAndCashMonth = confirmedMonthExpenses
     .filter(
       (e) =>
-        e.paymentMethod !== 'CREDITO' && e.topicId !== 'topic_1787580821277'
+        e.source !== 'AHORROS' &&
+        e.paymentMethod !== 'CREDITO' &&
+        e.topicId !== 'topic_1787580821277'
     )
     .reduce((sum, e) => sum + e.amount, 0);
 
@@ -164,7 +166,9 @@ export default function DashboardSection({
     .reduce((sum, e) => sum + e.amount, 0);
 
   const tcPaymentsMonth = confirmedMonthExpenses
-    .filter((e) => e.topicId === 'topic_1787580821277')
+    .filter(
+      (e) => e.source !== 'AHORROS' && e.topicId === 'topic_1787580821277'
+    )
     .reduce((sum, e) => sum + e.amount, 0);
 
   // Disponible real para gastar (Liquidez real en cuentas y efectivo):

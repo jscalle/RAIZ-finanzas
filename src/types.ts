@@ -140,6 +140,7 @@ export interface PendingTransaction {
   createdAt: string;
   rawText?: string;
   paymentMethod?: string;
+  fundingSource?: 'INGRESOS' | 'AHORROS';
 }
 
 // One message of the in-app assistant conversation, written by the server at

@@ -118,16 +118,15 @@ describe('DashboardSection', () => {
         exp({ id: 'a', topicId: 'rent', amount: 200, paymentMethod: 'DEBITO' }),
         exp({ id: 'b', topicId: 'food', amount: 700, paymentMethod: 'CREDITO' }),
         exp({ id: 'c', topicId: 'topic_1787580821277', amount: 300, paymentMethod: 'DEBITO' }),
-        exp({ id: 'd', topicId: 'rent', amount: 999, source: 'AHORROS' }),
+        exp({ id: 'd', topicId: 'rent', amount: 999, source: 'AHORROS', paymentMethod: 'EFECTIVO' }),
       ];
-      // 4000 - 500 - 200 (debit) - 300 (TC payment) = 3000; wait: savings-funded DEBITO?
-      // Note: debitAndCashMonth includes confirmedMonthExpenses != CREDITO != TC payment.
-      // With only DEBITO (200) + TC payment (300) + ahorro (500) from ingreso (4000) -> 3000 if savings excluded or explicit liquidBalance used.
+      // 4000 - 500 (ahorro) - 200 (debit) - 300 (TC payment) = 3000;
+      // CREDITO (700) and AHORROS (999) do not reduce liquid balance.
       render(
         <DashboardSection
           {...buildProps({
             totals,
-            expenses: expenses.filter((e) => e.source !== 'AHORROS'),
+            expenses,
           })}
         />
       );

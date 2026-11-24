@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SavingGoal, SavingContribution, Topic } from '../types';
+import { Expense, SavingGoal, SavingContribution, Topic } from '../types';
 import { renderIcon } from './renderIcon';
 import { parseFormattedNumber } from '../lib/mathEngine';
 import { InfoTip } from './InfoTip';
@@ -23,6 +23,9 @@ interface SavingsSectionProps {
   contributions: SavingContribution[];
   topics: Topic[];
   startingSavings: number;
+  totalContributions?: number;
+  expensesFromSavings?: number;
+  savingsExpenses?: Expense[];
   onUpdateStartingSavings: (amount: number) => void;
   onAddGoal: (
     name: string,
@@ -62,6 +65,9 @@ export default function SavingsSection({
   contributions,
   topics,
   startingSavings,
+  totalContributions: totalContributionsProp,
+  expensesFromSavings: expensesFromSavingsProp,
+  savingsExpenses = [],
   onUpdateStartingSavings,
   onAddGoal,
   onEditGoal,
@@ -104,13 +110,21 @@ export default function SavingsSection({
     (t) => t.type === 'SAVINGS' || t.type === 'BOTH'
   );
 
-  // Calculations
-
-  const totalContributions = contributions.reduce(
-    (sum, c) => sum + c.amount,
-    0
+  // Calculations (use accumulated totals when provided so savings expenses & prior months reflect immediately)
+  const totalContributions =
+    totalContributionsProp !== undefined
+      ? totalContributionsProp
+      : contributions.reduce((sum, c) => sum + c.amount, 0);
+  const totalSavingsUsed =
+    expensesFromSavingsProp !== undefined
+      ? expensesFromSavingsProp
+      : savingsExpenses
+          .filter((e) => e.confirmed)
+          .reduce((sum, e) => sum + e.amount, 0);
+  const totalSavingsPool = Math.max(
+    0,
+    startingSavings + totalContributions - totalSavingsUsed
   );
-  const totalSavingsPool = startingSavings + totalContributions;
 
   // Goal Submit
   const handleGoalSubmit = (e: React.FormEvent) => {
@@ -304,7 +318,7 @@ export default function SavingsSection({
       </div>
 
       {/* Stats Summary Card */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
           <div>
             <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold">
@@ -348,13 +362,10 @@ export default function SavingsSection({
         <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
           <div>
             <span className="text-[10px] text-muted-foreground/80 font-bold uppercase tracking-wider block font-mono">
-              Fondo General de Ahorro
+              Aportes Acumulados
             </span>
             <span className="text-xl font-bold text-savings font-mono mt-0.5 block">
-              {formatCurrency(
-                totalSavingsPool -
-                  goals.reduce((acc, g) => acc + (g.currentAmount || 0), 0)
-              )}
+              {formatCurrency(totalContributions)}
             </span>
           </div>
           <PiggyBank className="h-8 w-8 text-savings/40" />
@@ -363,21 +374,25 @@ export default function SavingsSection({
         <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
           <div>
             <span className="text-[10px] text-muted-foreground/80 font-bold uppercase tracking-wider block font-mono">
-              Comprometido en Metas
+              Usado desde Ahorros
             </span>
-            <span className="text-xl font-bold text-cyan-400 font-mono mt-0.5 block">
-              {formatCurrency(
-                goals.reduce((acc, g) => acc + (g.currentAmount || 0), 0)
-              )}
+            <span
+              className={`text-xl font-bold font-mono mt-0.5 block ${
+                totalSavingsUsed > 0 ? 'text-rose-400' : 'text-muted-foreground'
+              }`}
+            >
+              {totalSavingsUsed > 0
+                ? `-${formatCurrency(totalSavingsUsed)}`
+                : formatCurrency(0)}
             </span>
           </div>
-          <Target className="h-8 w-8 text-cyan-500/40" />
+          <ArrowDownCircle className="h-8 w-8 text-rose-500/30" />
         </div>
 
         <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
           <div>
             <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold">
-              Fondo Total
+              Fondo Total Disponible
             </span>
             <span className="text-xl font-bold text-foreground mt-1 block font-mono">
               {formatCurrency(totalSavingsPool)}
@@ -691,6 +706,40 @@ export default function SavingsSection({
         </div>
       </div>
 
+      {/* Expenses Funded from Savings */}
+      {savingsExpenses.length > 0 && (
+        <div className="space-y-3 pt-2 border-t border-border/40">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-muted-foreground/80 uppercase tracking-widest">
+              Gastos cubiertos con Ahorros ({savingsExpenses.length})
+            </h3>
+            <span className="text-xs font-mono font-bold text-rose-400">
+              -{formatCurrency(totalSavingsUsed)}
+            </span>
+          </div>
+          <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
+            {savingsExpenses.map((exp) => (
+              <div
+                key={exp.id}
+                className="flex items-center justify-between gap-3 p-3.5 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-foreground truncate">
+                    {exp.description}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground font-mono">
+                    {exp.date}
+                  </div>
+                </div>
+                <span className="font-mono font-bold text-rose-400 shrink-0">
+                  -{formatCurrency(exp.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* MOBILE Contribution Detail Modal */}
       {selectedContributionDetail && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 md:hidden animate-in fade-in">
@@ -765,9 +814,9 @@ export default function SavingsSection({
 
       {/* Goal Modal */}
       {isGoalModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-2xl max-w-md w-full border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-6 border-b border-border/40 flex justify-between items-center bg-card">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <Target className="h-5 w-5 text-primary" />
                 {editingGoal ? 'Editar Meta de Ahorro' : 'Nueva Meta de Ahorro'}
@@ -780,7 +829,10 @@ export default function SavingsSection({
               </button>
             </div>
 
-            <form onSubmit={handleGoalSubmit} className="p-6 space-y-4">
+            <form
+              onSubmit={handleGoalSubmit}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1"
+            >
               {goalError && (
                 <div className="p-3 bg-rose-500/10 text-rose-400 rounded-lg text-xs border border-rose-500/20 flex gap-2">
                   <AlertCircle className="h-5 w-5 flex-shrink-0" />
@@ -870,9 +922,9 @@ export default function SavingsSection({
 
       {/* Deposit/Contribution Modal */}
       {isContributionModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-2xl max-w-sm w-full border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-6 border-b border-border/40 flex justify-between items-center bg-card">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-card rounded-2xl max-w-sm w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <ArrowDownCircle className="h-5 w-5 text-pink-400" />
                 {editingContribution
@@ -887,7 +939,10 @@ export default function SavingsSection({
               </button>
             </div>
 
-            <form onSubmit={handleContributionSubmit} className="p-6 space-y-4">
+            <form
+              onSubmit={handleContributionSubmit}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1"
+            >
               {contributionError && (
                 <div className="p-3 bg-rose-500/10 text-rose-400 rounded-lg text-xs border border-rose-500/20 flex gap-2">
                   <AlertCircle className="h-5 w-5 flex-shrink-0" />

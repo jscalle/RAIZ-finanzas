@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Check } from 'lucide-react';
+import { X, Check, Briefcase, PiggyBank } from 'lucide-react';
 import { PendingTransaction, Topic } from '../types';
 import { normalizeDateToISO } from '../App';
 
@@ -18,6 +18,7 @@ interface EditPendingTransactionModalProps {
       date: string;
       type: 'EXPENSE' | 'INCOME';
       method: string;
+      fundingSource: 'INGRESOS' | 'AHORROS';
     }
   ) => void;
 }
@@ -35,6 +36,9 @@ export default function EditPendingTransactionModal({
   const [topicId, setTopicId] = useState('');
   const [date, setDate] = useState('');
   const [method, setMethod] = useState('DIGITAL');
+  const [fundingSource, setFundingSource] = useState<'INGRESOS' | 'AHORROS'>(
+    'INGRESOS'
+  );
   const [error, setError] = useState('');
 
   // Re-initialize the form whenever isOpen, pendingTx or topics change, using
@@ -90,6 +94,9 @@ export default function EditPendingTransactionModal({
       setTopicId(defaultTopic);
       setDate(normalizeDateToISO(pendingTx.date || ''));
       setMethod(defaultMethod);
+      setFundingSource(
+        pendingTx.fundingSource === 'AHORROS' ? 'AHORROS' : 'INGRESOS'
+      );
       setError('');
     }
   }
@@ -122,6 +129,7 @@ export default function EditPendingTransactionModal({
       date,
       type,
       method,
+      fundingSource: type === 'EXPENSE' ? fundingSource : 'INGRESOS',
     });
   };
 
@@ -143,9 +151,9 @@ export default function EditPendingTransactionModal({
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
           onClick={(e) => e.stopPropagation()}
-          className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-md overflow-hidden shadow-xl"
+          className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-xl"
         >
-          <div className="p-4 sm:p-6 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/50">
+          <div className="p-4 sm:p-6 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
               Revisar Transacción SMS
             </h2>
@@ -157,7 +165,7 @@ export default function EditPendingTransactionModal({
             </button>
           </div>
 
-          <div className="p-4 sm:p-6 space-y-4">
+          <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
             {error && (
               <div className="p-3 bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 rounded-lg text-sm border border-red-100 dark:border-red-800">
                 {error}
@@ -283,9 +291,49 @@ export default function EditPendingTransactionModal({
                 <option value="DIGITAL">Digital</option>
               </select>
             </div>
+
+            {type === 'EXPENSE' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  Origen de Fondos
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setFundingSource('INGRESOS')}
+                    aria-pressed={fundingSource === 'INGRESOS'}
+                    className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
+                      fundingSource === 'INGRESOS'
+                        ? 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-500 text-cyan-700 dark:text-cyan-300 font-semibold'
+                        : 'bg-gray-50 dark:bg-gray-700/40 border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300'
+                    }`}
+                  >
+                    <Briefcase className="w-4 h-4" />
+                    <span className="text-xs uppercase tracking-wider">
+                      Ingresos
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFundingSource('AHORROS')}
+                    aria-pressed={fundingSource === 'AHORROS'}
+                    className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
+                      fundingSource === 'AHORROS'
+                        ? 'bg-pink-50 dark:bg-pink-500/15 border-pink-500 text-pink-700 dark:text-pink-300 font-semibold'
+                        : 'bg-gray-50 dark:bg-gray-700/40 border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300'
+                    }`}
+                  >
+                    <PiggyBank className="w-4 h-4" />
+                    <span className="text-xs uppercase tracking-wider">
+                      Ahorros
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="p-4 sm:p-6 border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 flex flex-col sm:flex-row gap-3">
+          <div className="p-4 sm:p-6 border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 flex flex-col sm:flex-row gap-3 shrink-0">
             <button
               onClick={onClose}
               className="px-6 py-2.5 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-600 font-medium transition-colors w-full sm:w-auto"

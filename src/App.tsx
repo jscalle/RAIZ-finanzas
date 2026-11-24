@@ -1354,6 +1354,7 @@ export default function App() {
     liquidBalance,
     capitalDisponible,
     totalContributions,
+    expensesFromSavings,
   } = calculateDerivedState();
 
   // What is left over from earlier months: everything earned minus everything spent up to the
@@ -1597,6 +1598,71 @@ export default function App() {
     deleteRecord('incomes', id, setIncomes);
   };
 
+  const reconcileCreditCardExpenses = (
+    paymentTxId: string,
+    amount: number,
+    date: string,
+    baseExpenses: Expense[]
+  ) => {
+    const unpaid = baseExpenses
+      .filter(
+        (e) =>
+          e.id !== paymentTxId &&
+          e.confirmed &&
+          e.paymentMethod === 'CREDITO' &&
+          e.topicId !== 'topic_1787580821277' &&
+          !(e as Expense & { creditPaid?: boolean }).creditPaid
+      )
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+    let remainingPayment = amount;
+    let settledCount = 0;
+    for (const item of unpaid) {
+      if (item.amount <= remainingPayment || settledCount === 0) {
+        const settledItem = {
+          ...item,
+          creditPaid: true,
+          paidByTxId: paymentTxId,
+          paidAt: date,
+        } as Expense;
+        saveRecord('expenses', item.id, settledItem, setExpenses);
+        remainingPayment = Math.max(0, remainingPayment - item.amount);
+        settledCount++;
+        if (remainingPayment <= 0) break;
+      }
+    }
+  };
+
+  const unsettleCreditCardExpenses = (
+    paymentTxId: string,
+    baseExpenses: Expense[]
+  ): Expense[] => {
+    const updated: Expense[] = [];
+    for (const e of baseExpenses) {
+      const creditExp = e as Expense & {
+        creditPaid?: boolean;
+        paidByTxId?: string;
+        paidAt?: string;
+      };
+      if (creditExp.paidByTxId === paymentTxId) {
+        const {
+          creditPaid: _cp,
+          paidByTxId: _pid,
+          paidAt: _pat,
+          ...cleanExp
+        } = creditExp;
+        void _cp;
+        void _pid;
+        void _pat;
+        saveRecord('expenses', cleanExp.id, cleanExp as Expense, setExpenses);
+        updated.push(cleanExp as Expense);
+      } else {
+        updated.push(e);
+      }
+    }
+    return updated;
+  };
+
   // Handlers for Expenses
   const handleAddExpense = (
     description: string,
@@ -1625,33 +1691,7 @@ export default function App() {
 
     // Reconcile unpaid credit card expenses if this is a confirmed Credit Card payment ("Tarjetas/creditos")
     if (confirmed && topicId === 'topic_1787580821277') {
-      const unpaid = expenses
-        .filter(
-          (e) =>
-            e.id !== newExp.id &&
-            e.confirmed &&
-            e.paymentMethod === 'CREDITO' &&
-            e.topicId !== 'topic_1787580821277' &&
-            !(e as Expense & { creditPaid?: boolean }).creditPaid
-        )
-        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-
-      let remainingPayment = amount;
-      let settledCount = 0;
-      for (const item of unpaid) {
-        if (item.amount <= remainingPayment || settledCount === 0) {
-          const settledItem = {
-            ...item,
-            creditPaid: true,
-            paidByTxId: newExp.id,
-            paidAt: date,
-          } as Expense;
-          saveRecord('expenses', item.id, settledItem, setExpenses);
-          remainingPayment = Math.max(0, remainingPayment - item.amount);
-          settledCount++;
-          if (remainingPayment <= 0) break;
-        }
-      }
+      reconcileCreditCardExpenses(newExp.id, amount, date, expenses);
     }
   };
 
@@ -1667,37 +1707,64 @@ export default function App() {
     verificationSource?: 'SMS_PUSH' | 'GMAIL' | 'MANUAL',
     reconciliationStatus?: 'PENDING' | 'VERIFIED'
   ) => {
-    saveRecord<Expense>(
-      'expenses',
+    const prevExp = expenses.find((e) => e.id === id);
+    const updatedExp: Expense = {
       id,
-      {
-        id,
-        description,
-        amount,
-        topicId,
-        date,
-        source,
-        confirmed,
-        paymentMethod,
-        verificationSource,
-        reconciliationStatus,
-      },
-      setExpenses
+      description,
+      amount,
+      topicId,
+      date,
+      source,
+      confirmed,
+      paymentMethod,
+      verificationSource: verificationSource ?? prevExp?.verificationSource,
+      reconciliationStatus:
+        reconciliationStatus ?? prevExp?.reconciliationStatus,
+    };
+    saveRecord<Expense>('expenses', id, updatedExp, setExpenses);
+
+    const wasCardPayment = Boolean(
+      prevExp?.confirmed && prevExp?.topicId === 'topic_1787580821277'
     );
+    const isCardPayment = Boolean(
+      confirmed && topicId === 'topic_1787580821277'
+    );
+    const hasLinkedSettlements = expenses.some(
+      (e) => (e as Expense & { paidByTxId?: string }).paidByTxId === id
+    );
+
+    if (
+      hasLinkedSettlements &&
+      (!isCardPayment || prevExp?.amount !== amount)
+    ) {
+      const resetBase = unsettleCreditCardExpenses(id, expenses);
+      if (isCardPayment) {
+        reconcileCreditCardExpenses(id, amount, date, resetBase);
+      }
+    } else if (!wasCardPayment && isCardPayment) {
+      reconcileCreditCardExpenses(id, amount, date, expenses);
+    }
   };
 
   const handleToggleConfirmExpense = (id: string) => {
     const exp = expenses.find((e) => e.id === id);
     if (!exp) return;
+    const nextConfirmed = !exp.confirmed;
     saveRecord(
       'expenses',
       id,
-      { ...exp, confirmed: !exp.confirmed },
+      { ...exp, confirmed: nextConfirmed },
       setExpenses
     );
+    if (!nextConfirmed) {
+      unsettleCreditCardExpenses(id, expenses);
+    } else if (exp.topicId === 'topic_1787580821277') {
+      reconcileCreditCardExpenses(id, exp.amount, exp.date, expenses);
+    }
   };
 
   const handleDeleteExpense = (id: string) => {
+    unsettleCreditCardExpenses(id, expenses);
     deleteRecord('expenses', id, setExpenses);
   };
 
@@ -1755,7 +1822,7 @@ export default function App() {
         tx.amount,
         topicId,
         normalizedDate,
-        'INGRESOS',
+        draftTx.fundingSource === 'AHORROS' ? 'AHORROS' : 'INGRESOS',
         true,
         resolvedExpenseMethod,
         'SMS_PUSH',
@@ -1889,6 +1956,7 @@ export default function App() {
       date: string;
       type: 'EXPENSE' | 'INCOME';
       method: string;
+      fundingSource: 'INGRESOS' | 'AHORROS';
     }
   ) => {
     if (editedData.type === 'INCOME') {
@@ -1916,7 +1984,7 @@ export default function App() {
         editedData.amount,
         editedData.topicId,
         editedData.date,
-        'INGRESOS',
+        editedData.fundingSource === 'AHORROS' ? 'AHORROS' : 'INGRESOS',
         true,
         expMethod,
         'SMS_PUSH',
@@ -3106,6 +3174,15 @@ export default function App() {
                     contributions={filteredContributions}
                     topics={topics}
                     startingSavings={startingSavings}
+                    totalContributions={totalContributions}
+                    expensesFromSavings={expensesFromSavings}
+                    savingsExpenses={cumulativeExpenses.filter(
+                      (e) =>
+                        e.confirmed &&
+                        e.source === 'AHORROS' &&
+                        e.topicId !== 'topic_ahorros' &&
+                        !String(e.id || '').startsWith('exp_from_contrib_')
+                    )}
                     onUpdateStartingSavings={async (val) => {
                       if (syncEnabled && currentSpaceId) {
                         await updateSpaceSavings(currentSpaceId, val);

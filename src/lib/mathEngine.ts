@@ -65,7 +65,13 @@ export function calculateFinancials(
     .reduce((sum, i) => sum + i.amount, 0);
 
   const expensesFromSavings = expenses
-    .filter((e) => e.source === 'AHORROS' && e.confirmed)
+    .filter(
+      (e) =>
+        e.source === 'AHORROS' &&
+        e.confirmed &&
+        e.topicId !== 'topic_ahorros' &&
+        !String(e.id || '').startsWith('exp_from_contrib_')
+    )
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalContributions = contributions.reduce(
@@ -99,9 +105,16 @@ export function calculateFinancials(
     )
     .reduce((sum, e) => sum + e.amount, 0);
 
+  // Cash expenses funded from AHORROS reduce totalSavingsPool, never the monthly cashPool.
   const cashExpenses = expenses
     .filter(
-      (e) => e.confirmed && e.paymentMethod === 'EFECTIVO' && afterAnchor(e.date)
+      (e) =>
+        e.source === 'INGRESOS' &&
+        e.confirmed &&
+        e.paymentMethod === 'EFECTIVO' &&
+        e.topicId !== 'topic_ahorros' &&
+        !String(e.id || '').startsWith('exp_from_contrib_') &&
+        afterAnchor(e.date)
     )
     .reduce((sum, e) => sum + e.amount, 0);
 
@@ -217,7 +230,14 @@ export function budgetByCategory(
 ): { rows: BudgetRow[]; summary: BudgetSummary } {
   const spentByTopic = new Map<string, number>();
   for (const e of expenses) {
-    if (!e.confirmed) continue;
+    if (
+      !e.confirmed ||
+      e.source === 'AHORROS' ||
+      e.topicId === 'topic_ahorros' ||
+      String(e.id || '').startsWith('exp_from_contrib_')
+    ) {
+      continue;
+    }
     spentByTopic.set(e.topicId, (spentByTopic.get(e.topicId) ?? 0) + e.amount);
   }
 

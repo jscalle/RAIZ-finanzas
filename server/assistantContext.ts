@@ -94,7 +94,9 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
     ]);
 
     const spaceData = spaceDoc.data() || {};
-    const startingSavings = Number(spaceData.startingSavings || spaceData.savingsPool || 10000);
+    const startingSavings = Number(
+      spaceData.startingSavings ?? spaceData.savingsPool ?? 0
+    );
     const rawAnchor = spaceData.balanceAnchor;
     const balanceAnchor =
       rawAnchor &&
@@ -232,10 +234,10 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       .filter((t) => t.type === "EXPENSE" || t.type === "BOTH")
       .map((t) => {
         const spentThisMonth = monthExpenses
-          .filter((e) => e.topicId === t.id)
+          .filter((e) => e.topicId === t.id && e.source !== "AHORROS")
           .reduce((s, e) => s + e.amount, 0);
         const totalHistoricalTopic = validExpenses
-          .filter((e) => e.topicId === t.id)
+          .filter((e) => e.topicId === t.id && e.source !== "AHORROS")
           .reduce((s, e) => s + e.amount, 0);
         const averageMonthly = Math.round(totalHistoricalTopic / numActiveMonths);
         const limit = t.monthlyLimit || 0;
@@ -268,14 +270,22 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
     const gastosConsumoRealMesActual = monthExpenses
       .filter((e) => e.topicId !== "topic_1787580821277")
       .reduce((s, e) => s + e.amount, 0);
+    const gastosDesdeAhorrosMesActual = monthExpenses
+      .filter((e) => e.source === "AHORROS")
+      .reduce((s, e) => s + e.amount, 0);
     const gastosDebitoEfectivoMesActual = monthExpenses
-      .filter((e) => e.paymentMethod !== "CREDITO" && e.topicId !== "topic_1787580821277")
+      .filter(
+        (e) =>
+          e.source !== "AHORROS" &&
+          e.paymentMethod !== "CREDITO" &&
+          e.topicId !== "topic_1787580821277"
+      )
       .reduce((s, e) => s + e.amount, 0);
     const comprasConTcMesActual = monthExpenses
       .filter((e) => e.paymentMethod === "CREDITO" && e.topicId !== "topic_1787580821277")
       .reduce((s, e) => s + e.amount, 0);
     const pagosTarjetasCreditoMesActual = monthExpenses
-      .filter((e) => e.topicId === "topic_1787580821277")
+      .filter((e) => e.source !== "AHORROS" && e.topicId === "topic_1787580821277")
       .reduce((s, e) => s + e.amount, 0);
     const deudaTcAnteriorPagadaEsteMes = Math.max(
       0,
@@ -306,6 +316,7 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
         description: e.description,
         category: e.category,
         paymentMethod: e.paymentMethod,
+        source: e.source,
         date: e.date,
       })),
       ...incomes.map((i) => ({
@@ -328,6 +339,7 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
         gastosSinTopeMesActual,
         ingresosMesActual,
         gastosConsumoRealMesActual,
+        gastosDesdeAhorrosMesActual,
         gastosDebitoEfectivoMesActual,
         comprasConTcMesActual,
         pagosTarjetasCreditoMesActual,

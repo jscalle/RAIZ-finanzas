@@ -895,9 +895,9 @@ export default function IncomesSection({
 
       {/* Income Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-background/80 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-2xl max-w-md w-full border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-6 border-b border-border/40 flex justify-between items-center bg-muted/30">
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-muted/30 shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <PlusCircle className="h-5 w-5 text-emerald-400" />
                 {editingIncome ? 'Editar Ingreso' : 'Registrar Ingreso'}
@@ -910,7 +910,10 @@ export default function IncomesSection({
               </button>
             </div>
 
-            <form onSubmit={handleIncomeSubmit} className="p-6 space-y-4">
+            <form
+              onSubmit={handleIncomeSubmit}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1"
+            >
               {incomeError && (
                 <div className="p-3 bg-rose-500/10 text-rose-400 rounded-lg text-xs border border-rose-500/20 flex gap-2">
                   <AlertCircle className="h-5 w-5 flex-shrink-0" />
@@ -1033,9 +1036,9 @@ export default function IncomesSection({
 
       {/* ATM Withdrawal Modal */}
       {isWthOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-2xl max-w-md w-full border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-6 border-b border-border/40 flex justify-between items-center bg-card">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-cyan-400" />
                 {editingWithdrawal
@@ -1050,7 +1053,10 @@ export default function IncomesSection({
               </button>
             </div>
 
-            <form onSubmit={handleWthSubmit} className="p-6 space-y-4">
+            <form
+              onSubmit={handleWthSubmit}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1"
+            >
               {wthError && (
                 <div className="p-3 bg-rose-500/10 text-rose-400 rounded-lg text-xs border border-rose-500/20 flex gap-2">
                   <AlertCircle className="h-5 w-5 flex-shrink-0" />

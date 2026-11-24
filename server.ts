@@ -921,7 +921,8 @@ Reglas obligatorias:
           if (isIncome) {
             finalDoc.method = draft.paymentMethod === "EFECTIVO" ? "EFECTIVO" : "DIGITAL";
           } else {
-            finalDoc.source = "INGRESOS";
+            finalDoc.source =
+              draft.fundingSource === "AHORROS" ? "AHORROS" : "INGRESOS";
             finalDoc.paymentMethod = ["DEBITO", "CREDITO", "EFECTIVO"].includes(draft.paymentMethod)
               ? draft.paymentMethod
               : "DEBITO";
