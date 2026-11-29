@@ -5,6 +5,7 @@ import {
   Briefcase,
   CheckCircle,
   Clock,
+  Filter,
   MessageSquare,
   MinusCircle,
   Pencil,
@@ -99,6 +100,7 @@ export default function ExpensesSection({
   const [paymentMethod, setPaymentMethod] = useState<
     'DEBITO' | 'CREDITO' | 'EFECTIVO'
   >('DEBITO');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [error, setError] = useState('');
 
   const expenseTopics = topics.filter(
@@ -243,6 +245,38 @@ export default function ExpensesSection({
     topics
   );
 
+  // Category filter options: all expense topics plus any other topic referenced in this period
+  const countByTopic = new Map<string, number>();
+  for (const exp of visibleExpenses) {
+    countByTopic.set(exp.topicId, (countByTopic.get(exp.topicId) ?? 0) + 1);
+  }
+  const filterTopicsMap = new Map<string, Topic>();
+  for (const t of expenseTopics) {
+    filterTopicsMap.set(t.id, t);
+  }
+  for (const exp of visibleExpenses) {
+    if (!filterTopicsMap.has(exp.topicId)) {
+      const existing = topics.find((t) => t.id === exp.topicId);
+      if (existing) filterTopicsMap.set(existing.id, existing);
+    }
+  }
+  const filterTopics = Array.from(filterTopicsMap.values());
+  const chipTopics = filterTopics.filter(
+    (t) => (countByTopic.get(t.id) ?? 0) > 0 || t.id === selectedCategoryId
+  );
+
+  const filteredVisibleExpenses =
+    selectedCategoryId === 'ALL'
+      ? visibleExpenses
+      : visibleExpenses.filter((e) => e.topicId === selectedCategoryId);
+  const selectedCategoryTopic =
+    selectedCategoryId === 'ALL'
+      ? null
+      : filterTopicsMap.get(selectedCategoryId) || null;
+  const filteredTotalAmount = filteredVisibleExpenses
+    .filter((e) => e.confirmed)
+    .reduce((sum, exp) => sum + exp.amount, 0);
+
   return (
     <div
       className="bg-card rounded-2xl p-6 border border-border/40 space-y-6"
@@ -330,6 +364,106 @@ export default function ExpensesSection({
         />
       </div>
 
+      {/* Category Filter Bar */}
+      {filterTopics.length > 0 && (
+        <div
+          className="space-y-2.5 rounded-xl border border-border/40 bg-muted/20 p-3.5"
+          data-testid="expenses-category-filter"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Filter className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+              <label
+                htmlFor="expense_category_filter"
+                className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground shrink-0"
+              >
+                Filtrar por categoría
+              </label>
+              <select
+                id="expense_category_filter"
+                aria-label="Filtrar gastos por categoría"
+                value={selectedCategoryId}
+                onChange={(e) => setSelectedCategoryId(e.target.value)}
+                className="flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-rose-400 cursor-pointer"
+              >
+                <option value="ALL">
+                  Todas las categorías ({visibleExpenses.length})
+                </option>
+                {filterTopics.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({countByTopic.get(t.id) ?? 0})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {selectedCategoryId !== 'ALL' && (
+              <div className="flex items-center justify-between sm:justify-end gap-2 text-xs">
+                <span className="font-mono text-muted-foreground">
+                  {filteredVisibleExpenses.length}{' '}
+                  {filteredVisibleExpenses.length === 1
+                    ? 'registro'
+                    : 'registros'}{' '}
+                  ·{' '}
+                  <strong className="text-foreground">
+                    {formatCurrency(filteredTotalAmount)}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId('ALL')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                  Limpiar
+                </button>
+              </div>
+            )}
+          </div>
+
+          {chipTopics.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryId('ALL')}
+                aria-pressed={selectedCategoryId === 'ALL'}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+                  selectedCategoryId === 'ALL'
+                    ? 'bg-rose-400 text-[#070809] border-rose-400'
+                    : 'bg-card text-muted-foreground border-border/60 hover:text-foreground'
+                }`}
+              >
+                Todas ({visibleExpenses.length})
+              </button>
+              {chipTopics.map((t) => {
+                const isSelected = selectedCategoryId === t.id;
+                const count = countByTopic.get(t.id) ?? 0;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedCategoryId(isSelected ? 'ALL' : t.id)
+                    }
+                    aria-pressed={isSelected}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-rose-400 text-[#070809] border-rose-400'
+                        : 'bg-card text-muted-foreground border-border/60 hover:text-foreground'
+                    }`}
+                  >
+                    <span>{t.name}</span>
+                    <span className="opacity-75 font-mono text-[10px]">
+                      ({count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* DESKTOP TABLE */}
       <div className="hidden md:block overflow-x-auto border border-border/40 rounded-xl bg-card/40">
         <table className="w-full text-left border-collapse">
@@ -346,17 +480,33 @@ export default function ExpensesSection({
             </tr>
           </thead>
           <tbody className="divide-y divide-border rounded-2xl border border-border bg-card">
-            {visibleExpenses.length === 0 ? (
+            {filteredVisibleExpenses.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
                   className="p-8 text-center text-muted-foreground/80 italic"
                 >
-                  No hay gastos registrados en este periodo.
+                  {selectedCategoryTopic ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <span>
+                        No hay gastos en &ldquo;{selectedCategoryTopic.name}
+                        &rdquo; en este periodo.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategoryId('ALL')}
+                        className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                      >
+                        Ver todas las categorías
+                      </button>
+                    </div>
+                  ) : (
+                    'No hay gastos registrados en este periodo.'
+                  )}
                 </td>
               </tr>
             ) : (
-              visibleExpenses.map((exp) => {
+              filteredVisibleExpenses.map((exp) => {
                 const topic = topics.find((t) => t.id === exp.topicId);
                 const isEfectivo = exp.paymentMethod === 'EFECTIVO';
                 const isCredito = exp.paymentMethod === 'CREDITO';
@@ -479,13 +629,29 @@ export default function ExpensesSection({
 
       {/* MOBILE LIST CARDS */}
       <div className="block md:hidden space-y-2">
-        {visibleExpenses.length === 0 ? (
+        {filteredVisibleExpenses.length === 0 ? (
           <div className="p-8 text-center text-muted-foreground/80 italic border border-border/40 rounded-xl bg-card/40">
-            No hay gastos registrados en este periodo.
+            {selectedCategoryTopic ? (
+              <div className="flex flex-col items-center gap-2">
+                <span>
+                  No hay gastos en &ldquo;{selectedCategoryTopic.name}&rdquo; en
+                  este periodo.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId('ALL')}
+                  className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                >
+                  Ver todas las categorías
+                </button>
+              </div>
+            ) : (
+              'No hay gastos registrados en este periodo.'
+            )}
           </div>
         ) : (
           <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-            {visibleExpenses.map((exp) => {
+            {filteredVisibleExpenses.map((exp) => {
               const topic = topics.find((t) => t.id === exp.topicId);
               return (
                 <button

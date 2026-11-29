@@ -6,6 +6,7 @@ import {
   Clock,
   CreditCard,
   DollarSign,
+  Filter,
   MapPin,
   MessageSquare,
   Pencil,
@@ -108,6 +109,7 @@ export default function IncomesSection({
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [confirmed, setConfirmed] = useState(true);
   const [method, setMethod] = useState<'DIGITAL' | 'EFECTIVO'>('DIGITAL');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [incomeError, setIncomeError] = useState('');
   const [globalError, setGlobalError] = useState('');
 
@@ -306,6 +308,38 @@ export default function IncomesSection({
 
   const totalWithdrawals = withdrawals.reduce((sum, w) => sum + w.amount, 0);
 
+  // Category filter options: all income topics plus any other topic referenced in this period
+  const countByTopic = new Map<string, number>();
+  for (const inc of incomes) {
+    countByTopic.set(inc.topicId, (countByTopic.get(inc.topicId) ?? 0) + 1);
+  }
+  const filterTopicsMap = new Map<string, Topic>();
+  for (const t of incomeTopics) {
+    filterTopicsMap.set(t.id, t);
+  }
+  for (const inc of incomes) {
+    if (!filterTopicsMap.has(inc.topicId)) {
+      const existing = topics.find((t) => t.id === inc.topicId);
+      if (existing) filterTopicsMap.set(existing.id, existing);
+    }
+  }
+  const filterTopics = Array.from(filterTopicsMap.values());
+  const chipTopics = filterTopics.filter(
+    (t) => (countByTopic.get(t.id) ?? 0) > 0 || t.id === selectedCategoryId
+  );
+
+  const filteredIncomes =
+    selectedCategoryId === 'ALL'
+      ? incomes
+      : incomes.filter((i) => i.topicId === selectedCategoryId);
+  const selectedCategoryTopic =
+    selectedCategoryId === 'ALL'
+      ? null
+      : filterTopicsMap.get(selectedCategoryId) || null;
+  const filteredTotalAmount = filteredIncomes
+    .filter((i) => i.confirmed)
+    .reduce((sum, inc) => sum + inc.amount, 0);
+
   return (
     <div className="space-y-6" id="incomes_panel">
       {globalError && (
@@ -376,6 +410,103 @@ export default function IncomesSection({
           </div>
         </div>
 
+        {/* Category Filter Bar */}
+        {filterTopics.length > 0 && (
+          <div
+            className="space-y-2.5 rounded-xl border border-border/40 bg-muted/20 p-3.5"
+            data-testid="incomes-category-filter"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <Filter className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <label
+                  htmlFor="income_category_filter"
+                  className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground shrink-0"
+                >
+                  Filtrar por categoría
+                </label>
+                <select
+                  id="income_category_filter"
+                  aria-label="Filtrar ingresos por categoría"
+                  value={selectedCategoryId}
+                  onChange={(e) => setSelectedCategoryId(e.target.value)}
+                  className="flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-emerald-400 cursor-pointer"
+                >
+                  <option value="ALL">
+                    Todas las categorías ({incomes.length})
+                  </option>
+                  {filterTopics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({countByTopic.get(t.id) ?? 0})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedCategoryId !== 'ALL' && (
+                <div className="flex items-center justify-between sm:justify-end gap-2 text-xs">
+                  <span className="font-mono text-muted-foreground">
+                    {filteredIncomes.length}{' '}
+                    {filteredIncomes.length === 1 ? 'registro' : 'registros'} ·{' '}
+                    <strong className="text-foreground">
+                      {formatCurrency(filteredTotalAmount)}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryId('ALL')}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                    Limpiar
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {chipTopics.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId('ALL')}
+                  aria-pressed={selectedCategoryId === 'ALL'}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+                    selectedCategoryId === 'ALL'
+                      ? 'bg-emerald-400 text-[#070809] border-emerald-400'
+                      : 'bg-card text-muted-foreground border-border/60 hover:text-foreground'
+                  }`}
+                >
+                  Todas ({incomes.length})
+                </button>
+                {chipTopics.map((t) => {
+                  const isSelected = selectedCategoryId === t.id;
+                  const count = countByTopic.get(t.id) ?? 0;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCategoryId(isSelected ? 'ALL' : t.id)
+                      }
+                      aria-pressed={isSelected}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border flex items-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-emerald-400 text-[#070809] border-emerald-400'
+                          : 'bg-card text-muted-foreground border-border/60 hover:text-foreground'
+                      }`}
+                    >
+                      <span>{t.name}</span>
+                      <span className="opacity-75 font-mono text-[10px]">
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* DESKTOP Incomes Table */}
         <div className="hidden md:block overflow-x-auto border border-border/40 rounded-xl bg-card/40">
           <table className="w-full text-left border-collapse">
@@ -391,17 +522,33 @@ export default function IncomesSection({
               </tr>
             </thead>
             <tbody className="divide-y divide-border rounded-2xl border border-border bg-card">
-              {incomes.length === 0 ? (
+              {filteredIncomes.length === 0 ? (
                 <tr>
                   <td
                     colSpan={7}
                     className="p-8 text-center text-muted-foreground/80 italic"
                   >
-                    No hay ingresos registrados en este periodo.
+                    {selectedCategoryTopic ? (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>
+                          No hay ingresos en &ldquo;{selectedCategoryTopic.name}
+                          &rdquo; en este periodo.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategoryId('ALL')}
+                          className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          Ver todas las categorías
+                        </button>
+                      </div>
+                    ) : (
+                      'No hay ingresos registrados en este periodo.'
+                    )}
                   </td>
                 </tr>
               ) : (
-                incomes.map((inc) => {
+                filteredIncomes.map((inc) => {
                   const topic = topics.find((t) => t.id === inc.topicId);
                   const isEfectivo = inc.method === 'EFECTIVO';
                   return (
@@ -496,13 +643,29 @@ export default function IncomesSection({
 
         {/* MOBILE Incomes List Cards */}
         <div className="block md:hidden space-y-2">
-          {incomes.length === 0 ? (
+          {filteredIncomes.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground/80 italic border border-border/40 rounded-xl bg-card/40">
-              No hay ingresos registrados en este periodo.
+              {selectedCategoryTopic ? (
+                <div className="flex flex-col items-center gap-2">
+                  <span>
+                    No hay ingresos en &ldquo;{selectedCategoryTopic.name}
+                    &rdquo; en este periodo.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryId('ALL')}
+                    className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Ver todas las categorías
+                  </button>
+                </div>
+              ) : (
+                'No hay ingresos registrados en este periodo.'
+              )}
             </div>
           ) : (
             <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-              {incomes.map((inc) => {
+              {filteredIncomes.map((inc) => {
                 const topic = topics.find((t) => t.id === inc.topicId);
                 return (
                   <button
