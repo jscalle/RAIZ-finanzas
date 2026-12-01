@@ -17,12 +17,23 @@
 > 📖 **¿Quieres conocer la historia del proyecto?** Lee el artículo [RAÍZ Finanzas: cómo lo construí](https://www.jscalle.site/blog/raiz-finanzas) en mi portafolio: el porqué, las decisiones de diseño y lo aprendido en el camino.
 
 ### Pilares Principales
-- 📊 **Disponible Real Basado en Topes Planeados**: Calcula tu liquidez libre descontando el ahorro del mes, la reserva total de tus categorías presupuestadas, cualquier exceso fuera de tope y el pago de deuda de tarjetas de crédito de meses anteriores.
-- 💳 **Conciliación Inteligente de Tarjetas de Crédito**: Distingue entre el consumo real del mes (compras con débito/efectivo y tarjeta de crédito) y los pagos a tarjetas, cruzando automáticamente las compras pendientes (`CREDITO`) en orden cronológico (FIFO) cuando registras un abono a tarjeta.
+- 💰 **Disponible Real Separado de Topes + Calibración (`balanceAnchor`)**:
+  - Muestra tu **saldo líquido real** (cuentas y efectivo) sin descontar de antemano los topes presupuestados del mes ni compras con tarjeta de crédito aún no pagadas.
+  - Incluye **Calibrar saldo** desde una fecha de corte para cuadrar tu saldo real con el banco sin perder tu historial ni tus métricas mensuales.
+- 🎯 **Topes Mensuales y Filtros por Categoría**:
+  - Seguimiento de límites por categoría separado de tu liquidez real, excluyendo gastos financiados desde ahorros para no distorsionar tu presupuesto mensual.
+  - **Filtro por categoría** en **Gastos** e **Ingresos** (desplegable + chips rápidos en escritorio y PWA) con conteo y subtotal confirmado del periodo activo.
+- 🏦 **Cruce Real entre Ingresos y Ahorros**:
+  - Permite definir si un gasto sale de **Ingresos** o **Ahorros** desde cualquier flujo (Gastos, Pendientes SMS, Asistente IA, Gmail y Telegram), actualizando automáticamente el **Fondo Total Disponible** y listando los gastos cubiertos con ahorros sin afectar tu caja corriente.
+- 💳 **Conciliación Inteligente de Tarjetas de Crédito (FIFO)**:
+  - Distingue entre consumo real del mes y abonos a tarjetas, cruzando automáticamente las compras pendientes (`CREDITO`) en orden cronológico cuando registras un pago —y revirtiendo el cruce si editas o eliminas ese pago.
+- 📱 **Automatización Silenciosa de SMS Bancarios en iOS**:
+  - Webhook en segundo plano (`/api/automation/ios-shortcut`) para **Atajos de iOS** que captura notificaciones bancarias sin abrir la app y las guarda como borradores pendientes por confirmar.
+  - Reconoce formatos COP colombianos (`COP1.189.258,00`, `$62.900`) e ingleses (`$139,000`, `$190,868.00`), aprende de tu historial de comercios y enriquece categoría/método de pago con Gemini AI.
 - 🤖 **Asistente Multimodal con IA (Gemini) dentro de la app**:
   - Pestaña **Asistente** (y burbuja flotante) donde escribes en lenguaje natural, adjuntas **fotos de comprobantes/facturas**, **audios** o grabas una **nota de voz** (hasta 10 MB por adjunto; sin video).
-  - Consulta en cualquier momento cuánto tienes disponible, el estado de tus topes o el resumen del mes.
-  - Los movimientos detectados llegan como **borradores** que revisas, editas y apruebas antes de que se guarden.
+  - Consulta en cualquier momento cuánto tienes disponible, el estado de tus topes o el resumen del mes con paridad exacta frente al tablero.
+  - Los movimientos detectados llegan como **borradores** que revisas, editas (incluyendo origen *Ingresos / Ahorros*) y apruebas antes de guardarse.
   - *Opcional:* el mismo asistente puede usarse desde un bot de Telegram (ver [Paso 7](#paso-7-opcional-conectar-un-bot-de-telegram)).
 - 🛡️ **Espacios Compartidos con Seguridad Zero-Trust**:
   - Cada espacio genera un código único privado (`ESP-XXXXXXXX`), y solo sus miembros pueden leer sus datos (reglas de Firestore *member-only*).
@@ -220,6 +231,20 @@ curl -X POST "https://api.telegram.org/bot<TU_TELEGRAM_BOT_TOKEN>/setWebhook" \
      /conectar ESP-9K2F7M
      ```
    - En la app aparecerá una alerta de **Solicitud de Acceso Pendiente** con tu nombre y tu ID de Telegram. Haz clic en **Aceptar** y el bot te confirmará que quedó autorizado.
+
+---
+
+### Paso 8 (Opcional): Captura automática de SMS bancarios con Atajos de iOS
+
+Si usas iPhone, puedes enviar tus alertas bancarias en segundo plano sin abrir la app para que queden en la cola de **Transacciones SMS Pendientes**:
+
+1. Abre **Ajustes → Nube y Compartir** (en móvil: **Más → Cuenta**) y copia tu enlace de webhook desde la tarjeta de **Atajos de iOS**:
+   ```text
+   https://<TU_URL_DE_CLOUD_RUN>/api/automation/ios-shortcut?code=ESP-XXXXXXXX
+   ```
+2. En la app **Atajos** de iOS, crea una **Automatización Personal → Mensaje** filtrando por remitente o palabras clave de tu banco (con **Ejecutar de inmediato** activado).
+3. Agrega la acción **Obtener contenido de URL** apuntando a tu enlace anterior con método `POST` (JSON o formulario) enviando `Entrada del atajo` en el campo `text`.
+4. Cada notificación quedará guardada en `pending_transactions` con estado `PENDING` para que la apruebes en 1 toque o la edites (categoría, método de pago y origen *Ingresos / Ahorros*) desde la app.
 
 ---
 
