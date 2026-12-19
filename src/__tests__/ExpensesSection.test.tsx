@@ -217,4 +217,70 @@ describe('ExpensesSection', () => {
     );
     expect((screen.getByLabelText('Filtrar gastos por día') as HTMLInputElement).value).toBe('');
   });
+
+  it('shows credit card crossing status for confirmed CREDITO expenses and triggers onToggleCreditPaid', () => {
+    const onToggleCreditPaid = vi.fn();
+    const creditExpenses: Expense[] = [
+      {
+        id: 'c1',
+        description: 'Mercado Pricesmart',
+        amount: 782500,
+        topicId: 'cat-1',
+        date: '2026-12-12',
+        confirmed: true,
+        paymentMethod: 'CREDITO',
+        source: 'INGRESOS',
+      },
+      {
+        id: 'c2',
+        description: 'Mercado SuperMu',
+        amount: 219854,
+        topicId: 'cat-1',
+        date: '2026-12-12',
+        confirmed: true,
+        paymentMethod: 'CREDITO',
+        source: 'INGRESOS',
+        creditPaid: true,
+      },
+      {
+        id: 'd1',
+        description: 'Panadería Débito',
+        amount: 15000,
+        topicId: 'cat-1',
+        date: '2026-12-12',
+        confirmed: true,
+        paymentMethod: 'DEBITO',
+        source: 'INGRESOS',
+      },
+    ];
+
+    render(
+      <ExpensesSection
+        expenses={creditExpenses}
+        topics={mockTopics}
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+        onDeleteExpense={vi.fn()}
+        onToggleConfirmExpense={vi.fn()}
+        onToggleCreditPaid={onToggleCreditPaid}
+        formatCurrency={formatCurrency}
+      />
+    );
+
+    const table = screen.getByRole('table');
+    const uncrossedBtn = within(table).getByRole('button', {
+      name: /Sin cruzar TC/i,
+    });
+    const crossedBtn = within(table).getByRole('button', {
+      name: /Cruzada TC/i,
+    });
+    expect(uncrossedBtn).toBeInTheDocument();
+    expect(crossedBtn).toBeInTheDocument();
+
+    fireEvent.click(uncrossedBtn);
+    expect(onToggleCreditPaid).toHaveBeenCalledWith('c1');
+
+    fireEvent.click(crossedBtn);
+    expect(onToggleCreditPaid).toHaveBeenCalledWith('c2');
+  });
 });

@@ -44,6 +44,7 @@ interface DashboardSectionProps {
     description: string;
     amount: number;
   }[];
+  onToggleCreditPaid?: (id: string) => void;
 }
 
 export default function DashboardSection({
@@ -62,6 +63,7 @@ export default function DashboardSection({
   balanceAnchor = null,
   onUpdateBalanceAnchor,
   recentTransactions,
+  onToggleCreditPaid,
 }: DashboardSectionProps) {
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [anchorInput, setAnchorInput] = useState('');
@@ -556,14 +558,27 @@ export default function DashboardSection({
                 {unpaidCreditPurchases.slice(0, 4).map((u) => (
                   <li
                     key={u.id}
-                    className="flex items-center justify-between text-muted-foreground"
+                    className="flex items-center justify-between gap-2 text-muted-foreground"
                   >
-                    <span className="min-w-0 truncate pr-2">
+                    <span className="min-w-0 truncate pr-1">
                       • {u.description} ({u.date})
                     </span>
-                    <span className="shrink-0 font-mono font-semibold text-foreground">
-                      {formatCurrency(u.amount)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono font-semibold text-foreground">
+                        {formatCurrency(u.amount)}
+                      </span>
+                      {onToggleCreditPaid && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleCreditPaid(u.id)}
+                          aria-label={`Cruzar ${u.description}`}
+                          title="Marcar esta compra como ya pagada/cruzada en la TC"
+                          className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20 cursor-pointer"
+                        >
+                          Cruzar
+                        </button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>

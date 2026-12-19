@@ -41,6 +41,9 @@ export interface Expense {
   paymentMethod?: 'DEBITO' | 'CREDITO' | 'EFECTIVO';
   verificationSource?: 'SMS_PUSH' | 'GMAIL' | 'MANUAL';
   reconciliationStatus?: 'PENDING' | 'VERIFIED';
+  creditPaid?: boolean;
+  paidByTxId?: string;
+  paidAt?: string;
 }
 
 export interface SavingGoal {

@@ -1720,6 +1720,13 @@ export default function App() {
       verificationSource: verificationSource ?? prevExp?.verificationSource,
       reconciliationStatus:
         reconciliationStatus ?? prevExp?.reconciliationStatus,
+      ...(paymentMethod === 'CREDITO' && prevExp?.creditPaid
+        ? {
+            creditPaid: prevExp.creditPaid,
+            ...(prevExp.paidByTxId ? { paidByTxId: prevExp.paidByTxId } : {}),
+            ...(prevExp.paidAt ? { paidAt: prevExp.paidAt } : {}),
+          }
+        : {}),
     };
     saveRecord<Expense>('expenses', id, updatedExp, setExpenses);
 
@@ -1760,6 +1767,29 @@ export default function App() {
       unsettleCreditCardExpenses(id, expenses);
     } else if (exp.topicId === 'topic_1787580821277') {
       reconcileCreditCardExpenses(id, exp.amount, exp.date, expenses);
+    }
+  };
+
+  const handleToggleCreditPaid = (id: string) => {
+    const exp = expenses.find((e) => e.id === id);
+    if (!exp || exp.paymentMethod !== 'CREDITO') return;
+    if (exp.creditPaid) {
+      const { creditPaid: _cp, paidByTxId: _pid, paidAt: _pat, ...rest } = exp;
+      void _cp;
+      void _pid;
+      void _pat;
+      saveRecord('expenses', id, rest as Expense, setExpenses);
+    } else {
+      saveRecord<Expense>(
+        'expenses',
+        id,
+        {
+          ...exp,
+          creditPaid: true,
+          paidAt: getColombiaDateISO(),
+        },
+        setExpenses
+      );
     }
   };
 
@@ -3140,6 +3170,7 @@ export default function App() {
                   onUpdateBalanceAnchor={handleUpdateBalanceAnchor}
                   totals={totals}
                   recentTransactions={recentTransactions}
+                  onToggleCreditPaid={handleToggleCreditPaid}
                 />
               )}
 
@@ -3176,6 +3207,7 @@ export default function App() {
                     onAddExpense={handleAddExpense}
                     onEditExpense={handleEditExpense}
                     onToggleConfirmExpense={handleToggleConfirmExpense}
+                    onToggleCreditPaid={handleToggleCreditPaid}
                     onDeleteExpense={handleDeleteExpense}
                     formatCurrency={formatCurrency}
                     activeMonth={activeMonth}

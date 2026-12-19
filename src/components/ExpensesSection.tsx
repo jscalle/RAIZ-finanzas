@@ -46,6 +46,7 @@ interface ExpensesSectionProps {
     paymentMethod: 'DEBITO' | 'CREDITO' | 'EFECTIVO'
   ) => void;
   onToggleConfirmExpense: (id: string) => void;
+  onToggleCreditPaid?: (id: string) => void;
   onDeleteExpense: (id: string) => void;
   formatCurrency: (amount: number, forceNoDecimals?: boolean) => string;
   activeMonth?: string;
@@ -85,6 +86,7 @@ export default function ExpensesSection({
   onAddExpense,
   onEditExpense,
   onToggleConfirmExpense,
+  onToggleCreditPaid,
   onDeleteExpense,
   formatCurrency,
   activeMonth,
@@ -649,26 +651,65 @@ export default function ExpensesSection({
                       </span>
                     </td>
                     <td className="p-4 whitespace-nowrap">
-                      <button
-                        onClick={() => handleToggleConfirmExpense(exp.id)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-all ${
-                          exp.confirmed
-                            ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                            : 'bg-muted text-muted-foreground/80 border border-border/40'
-                        }`}
-                      >
-                        {exp.confirmed ? (
-                          <>
-                            <CheckCircle className="h-3 w-3" />
-                            Confirmado (Pagado)
-                          </>
-                        ) : (
-                          <>
-                            <Clock className="h-3 w-3" />
-                            Por Confirmar
-                          </>
-                        )}
-                      </button>
+                      <div className="flex flex-col items-start gap-1.5">
+                        <button
+                          onClick={() => handleToggleConfirmExpense(exp.id)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-all ${
+                            exp.confirmed
+                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                              : 'bg-muted text-muted-foreground/80 border border-border/40'
+                          }`}
+                        >
+                          {exp.confirmed ? (
+                            <>
+                              <CheckCircle className="h-3 w-3" />
+                              {isCredito &&
+                              exp.topicId !== 'topic_1787580821277'
+                                ? 'Confirmado'
+                                : 'Confirmado (Pagado)'}
+                            </>
+                          ) : (
+                            <>
+                              <Clock className="h-3 w-3" />
+                              Por Confirmar
+                            </>
+                          )}
+                        </button>
+                        {isCredito &&
+                          exp.confirmed &&
+                          exp.topicId !== 'topic_1787580821277' && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleCreditPaid?.(exp.id)}
+                              title={
+                                exp.creditPaid
+                                  ? 'Marcar compra TC como sin cruzar'
+                                  : 'Marcar compra TC como cruzada'
+                              }
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all ${
+                                onToggleCreditPaid
+                                  ? 'cursor-pointer'
+                                  : 'cursor-default'
+                              } ${
+                                exp.creditPaid
+                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20'
+                                  : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
+                              }`}
+                            >
+                              {exp.creditPaid ? (
+                                <>
+                                  <CheckCircle className="h-2.5 w-2.5" />
+                                  Cruzada TC
+                                </>
+                              ) : (
+                                <>
+                                  <Clock className="h-2.5 w-2.5" />
+                                  Sin cruzar TC
+                                </>
+                              )}
+                            </button>
+                          )}
+                      </div>
                     </td>
                     <td className="p-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
@@ -776,6 +817,19 @@ export default function ExpensesSection({
                           exp.reconciliationStatus,
                           exp.verificationSource
                         )}
+                        {exp.paymentMethod === 'CREDITO' &&
+                          exp.confirmed &&
+                          exp.topicId !== 'topic_1787580821277' && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase whitespace-nowrap ${
+                                exp.creditPaid
+                                  ? 'bg-emerald-500/10 text-emerald-400'
+                                  : 'bg-amber-500/10 text-amber-400'
+                              }`}
+                            >
+                              {exp.creditPaid ? 'Cruzada TC' : 'Sin cruzar TC'}
+                            </span>
+                          )}
                       </div>
                       <span
                         className={`h-2 w-2 rounded-full ${exp.confirmed ? 'bg-rose-400' : 'bg-muted-foreground/40'}`}
@@ -906,6 +960,38 @@ export default function ExpensesSection({
                     ? 'Marcado como Pagado'
                     : 'Marcar como Pagado'}
                 </button>
+                {selectedExpenseDetail.paymentMethod === 'CREDITO' &&
+                  selectedExpenseDetail.confirmed &&
+                  selectedExpenseDetail.topicId !== 'topic_1787580821277' &&
+                  onToggleCreditPaid && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleCreditPaid(selectedExpenseDetail.id);
+                        setSelectedExpenseDetail({
+                          ...selectedExpenseDetail,
+                          creditPaid: !selectedExpenseDetail.creditPaid,
+                        });
+                      }}
+                      className={`col-span-2 p-3 rounded-xl flex items-center justify-center gap-2 font-semibold text-sm transition-colors cursor-pointer ${
+                        selectedExpenseDetail.creditPaid
+                          ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                          : 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
+                      }`}
+                    >
+                      {selectedExpenseDetail.creditPaid ? (
+                        <>
+                          <CheckCircle className="h-4 w-4" />
+                          Cruzada con pago TC (tocar para revertir)
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-4 w-4" />
+                          Marcar como cruzada en TC
+                        </>
+                      )}
+                    </button>
+                  )}
                 <button
                   onClick={() => {
                     setSelectedExpenseDetail(null);

@@ -379,4 +379,32 @@ describe('DashboardSection', () => {
     render(<DashboardSection {...buildProps()} />);
     expect(screen.getByText('Tu panorama financiero')).toBeInTheDocument();
   });
+
+  it('lets the user mark an unpaid credit card purchase as crossed directly from the dashboard', () => {
+    const onToggleCreditPaid = vi.fn();
+    const expenses: Expense[] = [
+      {
+        id: 'c-unpaid',
+        description: 'Mercado Pricesmart',
+        amount: 782500,
+        topicId: 'food',
+        date: '2026-12-12',
+        source: 'INGRESOS',
+        confirmed: true,
+        paymentMethod: 'CREDITO',
+      },
+    ];
+
+    render(
+      <DashboardSection
+        {...buildProps({ expenses, allExpenses: expenses, onToggleCreditPaid })}
+      />
+    );
+
+    const crossButton = screen.getByRole('button', {
+      name: /Cruzar Mercado Pricesmart/i,
+    });
+    fireEvent.click(crossButton);
+    expect(onToggleCreditPaid).toHaveBeenCalledWith('c-unpaid');
+  });
 });
