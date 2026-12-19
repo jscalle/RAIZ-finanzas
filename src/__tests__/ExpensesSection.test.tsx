@@ -127,4 +127,94 @@ describe('ExpensesSection', () => {
     expect(screen.getAllByText('Mercado SuperMu')).toHaveLength(2);
     expect(screen.getAllByText('Cancha de tenis')).toHaveLength(2);
   });
+
+  it('filters expenses by day via date input and quick chips, combining with category filter', () => {
+    const multiTopics: Topic[] = [
+      { id: 't_food', name: 'Alimentación', color: '#f59e0b', icon: 'Utensils', type: 'EXPENSE' },
+      { id: 't_tennis', name: 'Tenis', color: '#10b981', icon: 'Trophy', type: 'EXPENSE' },
+    ];
+    const multiExpenses: Expense[] = [
+      {
+        id: 'e1',
+        description: 'Desayuno',
+        amount: 25000,
+        topicId: 't_food',
+        date: '2026-11-10',
+        confirmed: true,
+        paymentMethod: 'DEBITO',
+        source: 'INGRESOS',
+      },
+      {
+        id: 'e2',
+        description: 'Almuerzo',
+        amount: 40000,
+        topicId: 't_food',
+        date: '2026-11-12',
+        confirmed: true,
+        paymentMethod: 'DEBITO',
+        source: 'INGRESOS',
+      },
+      {
+        id: 'e3',
+        description: 'Cancha nocturna',
+        amount: 70000,
+        topicId: 't_tennis',
+        date: '2026-11-12',
+        confirmed: true,
+        paymentMethod: 'DEBITO',
+        source: 'INGRESOS',
+      },
+    ];
+
+    const { rerender } = render(
+      <ExpensesSection
+        expenses={multiExpenses}
+        topics={multiTopics}
+        activeMonth="2026-11"
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+        onDeleteExpense={vi.fn()}
+        onToggleConfirmExpense={vi.fn()}
+        formatCurrency={formatCurrency}
+      />
+    );
+
+    const dayInput = screen.getByLabelText('Filtrar gastos por día');
+    expect(dayInput).toHaveAttribute('min', '2026-11-01');
+    expect(dayInput).toHaveAttribute('max', '2026-11-30');
+
+    // Filter by day 2026-11-12 -> shows Almuerzo and Cancha nocturna, hides Desayuno
+    fireEvent.change(dayInput, { target: { value: '2026-11-12' } });
+    expect(screen.getAllByText('Almuerzo')).toHaveLength(2);
+    expect(screen.getAllByText('Cancha nocturna')).toHaveLength(2);
+    expect(screen.queryByText('Desayuno')).toBeNull();
+
+    // Combine with category filter -> only Alimentación on 2026-11-12
+    const categorySelect = screen.getByLabelText('Filtrar gastos por categoría');
+    fireEvent.change(categorySelect, { target: { value: 't_food' } });
+    expect(screen.getAllByText('Almuerzo')).toHaveLength(2);
+    expect(screen.queryByText('Cancha nocturna')).toBeNull();
+
+    // Clear category, then switch day via quick chip to 10 nov
+    fireEvent.change(categorySelect, { target: { value: 'ALL' } });
+    const dayFilterBar = screen.getByTestId('expenses-day-filter');
+    fireEvent.click(within(dayFilterBar).getByRole('button', { name: /10 nov/i }));
+    expect(screen.getAllByText('Desayuno')).toHaveLength(2);
+    expect(screen.queryByText('Almuerzo')).toBeNull();
+
+    // Switching activeMonth to another month clears the incompatible selected day
+    rerender(
+      <ExpensesSection
+        expenses={multiExpenses}
+        topics={multiTopics}
+        activeMonth="2026-12"
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+        onDeleteExpense={vi.fn()}
+        onToggleConfirmExpense={vi.fn()}
+        formatCurrency={formatCurrency}
+      />
+    );
+    expect((screen.getByLabelText('Filtrar gastos por día') as HTMLInputElement).value).toBe('');
+  });
 });

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import CategoryDonut from './CategoryDonut';
+import DayFilterBar, { formatShortDayLabel } from './DayFilterBar';
 import {
   AlertCircle,
   Briefcase,
@@ -47,6 +48,7 @@ interface ExpensesSectionProps {
   onToggleConfirmExpense: (id: string) => void;
   onDeleteExpense: (id: string) => void;
   formatCurrency: (amount: number, forceNoDecimals?: boolean) => string;
+  activeMonth?: string;
 }
 
 const renderReconciliationBadge = (status?: string, source?: string) => {
@@ -85,6 +87,7 @@ export default function ExpensesSection({
   onToggleConfirmExpense,
   onDeleteExpense,
   formatCurrency,
+  activeMonth,
 }: ExpensesSectionProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -101,7 +104,16 @@ export default function ExpensesSection({
     'DEBITO' | 'CREDITO' | 'EFECTIVO'
   >('DEBITO');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
+  const [rawSelectedDate, setSelectedDate] = useState<string>('');
   const [error, setError] = useState('');
+
+  const selectedDate =
+    rawSelectedDate &&
+    activeMonth &&
+    activeMonth !== 'all' &&
+    !rawSelectedDate.startsWith(activeMonth)
+      ? ''
+      : rawSelectedDate;
 
   const expenseTopics = topics.filter(
     (t) => t.type === 'EXPENSE' || t.type === 'BOTH'
@@ -245,9 +257,24 @@ export default function ExpensesSection({
     topics
   );
 
+  // Day filter options
+  const countByDate = new Map<string, number>();
+  for (const exp of visibleExpenses) {
+    if (exp.date) {
+      countByDate.set(exp.date, (countByDate.get(exp.date) ?? 0) + 1);
+    }
+  }
+  const availableDates = Array.from(countByDate.keys()).sort((a, b) =>
+    b.localeCompare(a)
+  );
+
+  const dateFilteredExpenses = selectedDate
+    ? visibleExpenses.filter((e) => e.date === selectedDate)
+    : visibleExpenses;
+
   // Category filter options: all expense topics plus any other topic referenced in this period
   const countByTopic = new Map<string, number>();
-  for (const exp of visibleExpenses) {
+  for (const exp of dateFilteredExpenses) {
     countByTopic.set(exp.topicId, (countByTopic.get(exp.topicId) ?? 0) + 1);
   }
   const filterTopicsMap = new Map<string, Topic>();
@@ -267,8 +294,8 @@ export default function ExpensesSection({
 
   const filteredVisibleExpenses =
     selectedCategoryId === 'ALL'
-      ? visibleExpenses
-      : visibleExpenses.filter((e) => e.topicId === selectedCategoryId);
+      ? dateFilteredExpenses
+      : dateFilteredExpenses.filter((e) => e.topicId === selectedCategoryId);
   const selectedCategoryTopic =
     selectedCategoryId === 'ALL'
       ? null
@@ -364,6 +391,29 @@ export default function ExpensesSection({
         />
       </div>
 
+      {/* Day Filter Bar */}
+      <DayFilterBar
+        selectedDate={selectedDate}
+        onChange={setSelectedDate}
+        availableDates={availableDates}
+        countByDate={countByDate}
+        totalCount={visibleExpenses.length}
+        activeMonth={activeMonth}
+        accent="rose"
+        inputId="expense_day_filter"
+        ariaLabel="Filtrar gastos por día"
+        testId="expenses-day-filter"
+        summaryText={
+          <>
+            {filteredVisibleExpenses.length}{' '}
+            {filteredVisibleExpenses.length === 1 ? 'registro' : 'registros'} ·{' '}
+            <strong className="text-foreground">
+              {formatCurrency(filteredTotalAmount)}
+            </strong>
+          </>
+        }
+      />
+
       {/* Category Filter Bar */}
       {filterTopics.length > 0 && (
         <div
@@ -387,7 +437,7 @@ export default function ExpensesSection({
                 className="flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-rose-400 cursor-pointer"
               >
                 <option value="ALL">
-                  Todas las categorías ({visibleExpenses.length})
+                  Todas las categorías ({dateFilteredExpenses.length})
                 </option>
                 {filterTopics.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -433,7 +483,7 @@ export default function ExpensesSection({
                     : 'bg-card text-muted-foreground border-border/60 hover:text-foreground'
                 }`}
               >
-                Todas ({visibleExpenses.length})
+                Todas ({dateFilteredExpenses.length})
               </button>
               {chipTopics.map((t) => {
                 const isSelected = selectedCategoryId === t.id;
@@ -486,19 +536,38 @@ export default function ExpensesSection({
                   colSpan={8}
                   className="p-8 text-center text-muted-foreground/80 italic"
                 >
-                  {selectedCategoryTopic ? (
+                  {selectedCategoryTopic || selectedDate ? (
                     <div className="flex flex-col items-center gap-2">
                       <span>
-                        No hay gastos en &ldquo;{selectedCategoryTopic.name}
-                        &rdquo; en este periodo.
+                        No hay gastos
+                        {selectedCategoryTopic
+                          ? ` en “${selectedCategoryTopic.name}”`
+                          : ''}
+                        {selectedDate
+                          ? ` el ${formatShortDayLabel(selectedDate)}`
+                          : ' en este periodo'}
+                        .
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedCategoryId('ALL')}
-                        className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
-                      >
-                        Ver todas las categorías
-                      </button>
+                      <div className="flex items-center gap-3">
+                        {selectedCategoryTopic && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCategoryId('ALL')}
+                            className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                          >
+                            Ver todas las categorías
+                          </button>
+                        )}
+                        {selectedDate && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDate('')}
+                            className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                          >
+                            Ver todo el mes
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     'No hay gastos registrados en este periodo.'
@@ -631,19 +700,38 @@ export default function ExpensesSection({
       <div className="block md:hidden space-y-2">
         {filteredVisibleExpenses.length === 0 ? (
           <div className="p-8 text-center text-muted-foreground/80 italic border border-border/40 rounded-xl bg-card/40">
-            {selectedCategoryTopic ? (
+            {selectedCategoryTopic || selectedDate ? (
               <div className="flex flex-col items-center gap-2">
                 <span>
-                  No hay gastos en &ldquo;{selectedCategoryTopic.name}&rdquo; en
-                  este periodo.
+                  No hay gastos
+                  {selectedCategoryTopic
+                    ? ` en “${selectedCategoryTopic.name}”`
+                    : ''}
+                  {selectedDate
+                    ? ` el ${formatShortDayLabel(selectedDate)}`
+                    : ' en este periodo'}
+                  .
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategoryId('ALL')}
-                  className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
-                >
-                  Ver todas las categorías
-                </button>
+                <div className="flex items-center gap-3">
+                  {selectedCategoryTopic && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategoryId('ALL')}
+                      className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                    >
+                      Ver todas las categorías
+                    </button>
+                  )}
+                  {selectedDate && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDate('')}
+                      className="not-italic text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                    >
+                      Ver todo el mes
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               'No hay gastos registrados en este periodo.'

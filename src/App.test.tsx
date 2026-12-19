@@ -604,4 +604,14 @@ describe('App integration', () => {
       expect(added!.amount).toBe(250);
     });
   });
+
+  it('allows selecting a specific month and year directly in the global month navigator', async () => {
+    render(<App />);
+
+    const monthInput = screen.getByLabelText('Seleccionar mes y año');
+    fireEvent.change(monthInput, { target: { value: '2026-11' } });
+
+    expect(await screen.findByText(/noviembre de 2026/i)).toBeInTheDocument();
+    expect(localStorage.getItem('p_active_month')).toBe('2026-11');
+  });
 });

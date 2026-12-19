@@ -3022,30 +3022,42 @@ export default function App() {
 
           {/* MONTH NAVIGATOR */}
           <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="inline-flex items-center bg-card border border-border rounded-full p-1 shadow-sm">
-              <button
-                onClick={() => {
-                  if (activeMonth !== 'all')
-                    setActiveMonth(decrementMonth(activeMonth));
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center bg-card border border-border rounded-full p-1 shadow-sm">
+                <button
+                  onClick={() => {
+                    if (activeMonth !== 'all')
+                      setActiveMonth(decrementMonth(activeMonth));
+                  }}
+                  disabled={activeMonth === 'all'}
+                  className="p-1.5 hover:bg-muted rounded-full disabled:opacity-50 transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="w-32 md:w-40 text-center text-sm font-semibold text-foreground capitalize">
+                  {getMonthLabel(activeMonth)}
+                </span>
+                <button
+                  onClick={() => {
+                    if (activeMonth !== 'all')
+                      setActiveMonth(incrementMonth(activeMonth));
+                  }}
+                  disabled={activeMonth === 'all'}
+                  className="p-1.5 hover:bg-muted rounded-full disabled:opacity-50 transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+              <input
+                type="month"
+                aria-label="Seleccionar mes y año"
+                title="Ir a un mes específico"
+                value={activeMonth === 'all' ? '' : activeMonth}
+                onChange={(e) => {
+                  if (e.target.value) setActiveMonth(e.target.value);
                 }}
-                disabled={activeMonth === 'all'}
-                className="p-1.5 hover:bg-muted rounded-full disabled:opacity-50 transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="w-32 md:w-40 text-center text-sm font-semibold text-foreground capitalize">
-                {getMonthLabel(activeMonth)}
-              </span>
-              <button
-                onClick={() => {
-                  if (activeMonth !== 'all')
-                    setActiveMonth(incrementMonth(activeMonth));
-                }}
-                disabled={activeMonth === 'all'}
-                className="p-1.5 hover:bg-muted rounded-full disabled:opacity-50 transition-colors cursor-pointer text-muted-foreground hover:text-foreground"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+                className="px-3 py-1.5 text-xs font-mono bg-card border border-border rounded-full text-foreground shadow-sm focus:outline-none focus:border-primary cursor-pointer"
+              />
             </div>
 
             <div className="flex items-center gap-3">
@@ -3153,6 +3165,7 @@ export default function App() {
                     onEditWithdrawal={handleEditWithdrawal}
                     onDeleteWithdrawal={handleDeleteWithdrawal}
                     cashPool={cashPool}
+                    activeMonth={activeMonth}
                   />
                 )}
 
@@ -3165,6 +3178,7 @@ export default function App() {
                     onToggleConfirmExpense={handleToggleConfirmExpense}
                     onDeleteExpense={handleDeleteExpense}
                     formatCurrency={formatCurrency}
+                    activeMonth={activeMonth}
                   />
                 )}
 

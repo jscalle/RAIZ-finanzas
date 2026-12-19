@@ -126,4 +126,74 @@ describe('IncomesSection', () => {
     expect(screen.getAllByText('Nómina Quincena')).toHaveLength(2);
     expect(screen.getAllByText('Consultoría Web')).toHaveLength(2);
   });
+
+  it('filters incomes and withdrawals by day and restores all when cleared', () => {
+    const multiTopics: Topic[] = [
+      { id: 't_sal', name: 'Salario', color: '#10b981', icon: 'Briefcase', type: 'INCOME' },
+    ];
+    const multiIncomes: Income[] = [
+      {
+        id: 'i1',
+        description: 'Nómina 15',
+        amount: 2000000,
+        topicId: 't_sal',
+        date: '2026-11-15',
+        confirmed: true,
+      },
+      {
+        id: 'i2',
+        description: 'Bono 22',
+        amount: 500000,
+        topicId: 't_sal',
+        date: '2026-11-22',
+        confirmed: true,
+      },
+    ];
+    const multiWithdrawals = [
+      {
+        id: 'w1',
+        description: 'Cajero Centro',
+        amount: 200000,
+        date: '2026-11-15',
+      },
+      {
+        id: 'w2',
+        description: 'Cajero Norte',
+        amount: 100000,
+        date: '2026-11-22',
+      },
+    ];
+
+    render(
+      <IncomesSection
+        incomes={multiIncomes}
+        withdrawals={multiWithdrawals}
+        topics={multiTopics}
+        activeMonth="2026-11"
+        cashPool={300000}
+        onAddIncome={vi.fn()}
+        onEditIncome={vi.fn()}
+        onDeleteIncome={vi.fn()}
+        onToggleConfirmIncome={vi.fn()}
+        onAddWithdrawal={vi.fn()}
+        onEditWithdrawal={vi.fn()}
+        onDeleteWithdrawal={vi.fn()}
+        formatCurrency={formatCurrency}
+      />
+    );
+
+    const dayInput = screen.getByLabelText('Filtrar ingresos por día');
+    fireEvent.change(dayInput, { target: { value: '2026-11-15' } });
+
+    expect(screen.getAllByText('Nómina 15')).toHaveLength(2);
+    expect(screen.queryByText('Bono 22')).toBeNull();
+    expect(screen.getAllByText('Cajero Centro')).toHaveLength(2);
+    expect(screen.queryByText('Cajero Norte')).toBeNull();
+
+    // Clear day filter
+    fireEvent.click(screen.getByRole('button', { name: /Todos los días/i }));
+    expect(screen.getAllByText('Nómina 15')).toHaveLength(2);
+    expect(screen.getAllByText('Bono 22')).toHaveLength(2);
+    expect(screen.getAllByText('Cajero Norte')).toHaveLength(2);
+  });
 });

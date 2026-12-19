@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import DayFilterBar, { formatShortDayLabel } from './DayFilterBar';
 import {
   AlertCircle,
   Check,
@@ -82,6 +83,7 @@ interface IncomesSectionProps {
   ) => void;
   onDeleteWithdrawal: (id: string) => void;
   cashPool: number;
+  activeMonth?: string;
 }
 
 export default function IncomesSection({
@@ -97,6 +99,7 @@ export default function IncomesSection({
   onEditWithdrawal,
   onDeleteWithdrawal,
   cashPool,
+  activeMonth,
 }: IncomesSectionProps) {
   // Income Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -110,7 +113,16 @@ export default function IncomesSection({
   const [confirmed, setConfirmed] = useState(true);
   const [method, setMethod] = useState<'DIGITAL' | 'EFECTIVO'>('DIGITAL');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
+  const [rawSelectedDate, setSelectedDate] = useState<string>('');
   const [incomeError, setIncomeError] = useState('');
+
+  const selectedDate =
+    rawSelectedDate &&
+    activeMonth &&
+    activeMonth !== 'all' &&
+    !rawSelectedDate.startsWith(activeMonth)
+      ? ''
+      : rawSelectedDate;
   const [globalError, setGlobalError] = useState('');
 
   // ATM Withdrawal Modal States
@@ -308,9 +320,32 @@ export default function IncomesSection({
 
   const totalWithdrawals = withdrawals.reduce((sum, w) => sum + w.amount, 0);
 
+  // Day filter options (across incomes + withdrawals)
+  const countByDate = new Map<string, number>();
+  for (const inc of incomes) {
+    if (inc.date) {
+      countByDate.set(inc.date, (countByDate.get(inc.date) ?? 0) + 1);
+    }
+  }
+  for (const w of withdrawals) {
+    if (w.date) {
+      countByDate.set(w.date, (countByDate.get(w.date) ?? 0) + 1);
+    }
+  }
+  const availableDates = Array.from(countByDate.keys()).sort((a, b) =>
+    b.localeCompare(a)
+  );
+
+  const dateFilteredIncomes = selectedDate
+    ? incomes.filter((i) => i.date === selectedDate)
+    : incomes;
+  const filteredWithdrawals = selectedDate
+    ? withdrawals.filter((w) => w.date === selectedDate)
+    : withdrawals;
+
   // Category filter options: all income topics plus any other topic referenced in this period
   const countByTopic = new Map<string, number>();
-  for (const inc of incomes) {
+  for (const inc of dateFilteredIncomes) {
     countByTopic.set(inc.topicId, (countByTopic.get(inc.topicId) ?? 0) + 1);
   }
   const filterTopicsMap = new Map<string, Topic>();
@@ -330,8 +365,8 @@ export default function IncomesSection({
 
   const filteredIncomes =
     selectedCategoryId === 'ALL'
-      ? incomes
-      : incomes.filter((i) => i.topicId === selectedCategoryId);
+      ? dateFilteredIncomes
+      : dateFilteredIncomes.filter((i) => i.topicId === selectedCategoryId);
   const selectedCategoryTopic =
     selectedCategoryId === 'ALL'
       ? null
@@ -410,6 +445,29 @@ export default function IncomesSection({
           </div>
         </div>
 
+        {/* Day Filter Bar */}
+        <DayFilterBar
+          selectedDate={selectedDate}
+          onChange={setSelectedDate}
+          availableDates={availableDates}
+          countByDate={countByDate}
+          totalCount={incomes.length + withdrawals.length}
+          activeMonth={activeMonth}
+          accent="emerald"
+          inputId="income_day_filter"
+          ariaLabel="Filtrar ingresos por día"
+          testId="incomes-day-filter"
+          summaryText={
+            <>
+              {filteredIncomes.length}{' '}
+              {filteredIncomes.length === 1 ? 'ingreso' : 'ingresos'} ·{' '}
+              <strong className="text-foreground">
+                {formatCurrency(filteredTotalAmount)}
+              </strong>
+            </>
+          }
+        />
+
         {/* Category Filter Bar */}
         {filterTopics.length > 0 && (
           <div
@@ -433,7 +491,7 @@ export default function IncomesSection({
                   className="flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-emerald-400 cursor-pointer"
                 >
                   <option value="ALL">
-                    Todas las categorías ({incomes.length})
+                    Todas las categorías ({dateFilteredIncomes.length})
                   </option>
                   {filterTopics.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -476,7 +534,7 @@ export default function IncomesSection({
                       : 'bg-card text-muted-foreground border-border/60 hover:text-foreground'
                   }`}
                 >
-                  Todas ({incomes.length})
+                  Todas ({dateFilteredIncomes.length})
                 </button>
                 {chipTopics.map((t) => {
                   const isSelected = selectedCategoryId === t.id;
@@ -528,19 +586,38 @@ export default function IncomesSection({
                     colSpan={7}
                     className="p-8 text-center text-muted-foreground/80 italic"
                   >
-                    {selectedCategoryTopic ? (
+                    {selectedCategoryTopic || selectedDate ? (
                       <div className="flex flex-col items-center gap-2">
                         <span>
-                          No hay ingresos en &ldquo;{selectedCategoryTopic.name}
-                          &rdquo; en este periodo.
+                          No hay ingresos
+                          {selectedCategoryTopic
+                            ? ` en “${selectedCategoryTopic.name}”`
+                            : ''}
+                          {selectedDate
+                            ? ` el ${formatShortDayLabel(selectedDate)}`
+                            : ' en este periodo'}
+                          .
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCategoryId('ALL')}
-                          className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
-                        >
-                          Ver todas las categorías
-                        </button>
+                        <div className="flex items-center gap-3">
+                          {selectedCategoryTopic && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCategoryId('ALL')}
+                              className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
+                            >
+                              Ver todas las categorías
+                            </button>
+                          )}
+                          {selectedDate && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDate('')}
+                              className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
+                            >
+                              Ver todo el mes
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ) : (
                       'No hay ingresos registrados en este periodo.'
@@ -645,19 +722,38 @@ export default function IncomesSection({
         <div className="block md:hidden space-y-2">
           {filteredIncomes.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground/80 italic border border-border/40 rounded-xl bg-card/40">
-              {selectedCategoryTopic ? (
+              {selectedCategoryTopic || selectedDate ? (
                 <div className="flex flex-col items-center gap-2">
                   <span>
-                    No hay ingresos en &ldquo;{selectedCategoryTopic.name}
-                    &rdquo; en este periodo.
+                    No hay ingresos
+                    {selectedCategoryTopic
+                      ? ` en “${selectedCategoryTopic.name}”`
+                      : ''}
+                    {selectedDate
+                      ? ` el ${formatShortDayLabel(selectedDate)}`
+                      : ' en este periodo'}
+                    .
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategoryId('ALL')}
-                    className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    Ver todas las categorías
-                  </button>
+                  <div className="flex items-center gap-3">
+                    {selectedCategoryTopic && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategoryId('ALL')}
+                        className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        Ver todas las categorías
+                      </button>
+                    )}
+                    {selectedDate && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDate('')}
+                        className="not-italic text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        Ver todo el mes
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 'No hay ingresos registrados en este periodo.'
@@ -774,17 +870,19 @@ export default function IncomesSection({
               </tr>
             </thead>
             <tbody className="divide-y divide-border rounded-2xl border border-border bg-card">
-              {withdrawals.length === 0 ? (
+              {filteredWithdrawals.length === 0 ? (
                 <tr>
                   <td
                     colSpan={4}
                     className="p-6 text-center text-muted-foreground/80 italic"
                   >
-                    No hay retiros de efectivo registrados en este periodo.
+                    {selectedDate
+                      ? `No hay retiros de efectivo el ${formatShortDayLabel(selectedDate)}.`
+                      : 'No hay retiros de efectivo registrados en este periodo.'}
                   </td>
                 </tr>
               ) : (
-                withdrawals.map((w) => (
+                filteredWithdrawals.map((w) => (
                   <tr key={w.id} className="hover:bg-muted/50 transition-all">
                     <td className="p-4 font-semibold text-muted-foreground/80 flex items-center gap-2">
                       <MapPin className="h-3.5 w-3.5 text-muted-foreground/80" />
@@ -823,13 +921,15 @@ export default function IncomesSection({
 
         {/* MOBILE Withdrawals List Cards */}
         <div className="block md:hidden space-y-2">
-          {withdrawals.length === 0 ? (
+          {filteredWithdrawals.length === 0 ? (
             <div className="p-6 text-center text-muted-foreground/80 italic border border-border/40 rounded-xl bg-muted/20">
-              No hay retiros de efectivo registrados en este periodo.
+              {selectedDate
+                ? `No hay retiros de efectivo el ${formatShortDayLabel(selectedDate)}.`
+                : 'No hay retiros de efectivo registrados en este periodo.'}
             </div>
           ) : (
             <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-              {withdrawals.map((w) => (
+              {filteredWithdrawals.map((w) => (
                 <button
                   key={w.id}
                   onClick={() => setSelectedWthDetail(w)}
