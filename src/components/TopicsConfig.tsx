@@ -260,7 +260,7 @@ export default function TopicsConfig({
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-2xl max-w-md w-full border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-popover rounded-2xl max-w-md w-full border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-6 border-b border-border/40 flex justify-between items-center bg-card">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <Tag className="h-5 w-5 text-cyan-400" />

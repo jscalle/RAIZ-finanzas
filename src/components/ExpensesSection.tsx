@@ -21,6 +21,7 @@ import {
 import { Expense, Topic } from '../types';
 import { renderIcon } from './renderIcon';
 import { parseFormattedNumber, expensesByCategory } from '../lib/mathEngine';
+import { DayGroups } from './DayGroups';
 import { InfoTip } from './InfoTip';
 
 interface ExpensesSectionProps {
@@ -308,7 +309,7 @@ export default function ExpensesSection({
 
   return (
     <div
-      className="bg-card rounded-2xl p-6 border border-border/40 space-y-6"
+      className="space-y-8"
       id="expenses_panel"
     >
       {error && !isModalOpen && (
@@ -342,7 +343,7 @@ export default function ExpensesSection({
         </div>
         <button
           onClick={handleOpenAdd}
-          className="w-full sm:w-auto px-4 py-2 text-sm font-bold text-[#070809] bg-rose-400 hover:bg-rose-300 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full sm:w-auto px-4 py-2 text-sm font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           id="btn_add_expense"
         >
           <Plus className="h-4 w-4" />
@@ -352,7 +353,7 @@ export default function ExpensesSection({
 
       {/* Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-card p-4 rounded-xl border border-border/40">
+        <div className="rounded-3xl border border-border bg-card p-5">
           <span className="block text-[10px] text-rose-400 uppercase tracking-widest font-bold">
             Consumo Real del Mes (Sin Pagos TC)
           </span>
@@ -360,7 +361,7 @@ export default function ExpensesSection({
             {formatCurrency(totalConsumption)}
           </span>
         </div>
-        <div className="bg-card p-4 rounded-xl border border-border/40">
+        <div className="rounded-3xl border border-border bg-card p-5">
           <span className="block text-[10px] text-cyan-400 uppercase tracking-widest font-bold flex items-center gap-1">
             <Briefcase className="h-3 w-3" />
             Abonos / Pagos a Tarjetas (TC)
@@ -369,7 +370,7 @@ export default function ExpensesSection({
             {formatCurrency(totalTcPayments)}
           </span>
         </div>
-        <div className="bg-card p-4 rounded-xl border border-border/40">
+        <div className="rounded-3xl border border-border bg-card p-5">
           <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold flex items-center gap-1">
             <PiggyBank className="h-3 w-3" />
             Total Egresos (Consumo + Abonos TC)
@@ -436,7 +437,7 @@ export default function ExpensesSection({
                 aria-label="Filtrar gastos por categoría"
                 value={selectedCategoryId}
                 onChange={(e) => setSelectedCategoryId(e.target.value)}
-                className="flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-rose-400 cursor-pointer"
+                className="min-w-0 flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-rose-400 cursor-pointer"
               >
                 <option value="ALL">
                   Todas las categorías ({dateFilteredExpenses.length})
@@ -518,7 +519,7 @@ export default function ExpensesSection({
 
       {/* DESKTOP TABLE */}
       <div className="hidden md:block overflow-x-auto border border-border/40 rounded-xl bg-card/40">
-        <table className="w-full text-left border-collapse">
+        <table className="w-full text-left text-sm border-collapse">
           <thead>
             <tr className="border-b border-border/40 bg-muted/30 text-muted-foreground/80 text-[10px] font-bold uppercase tracking-widest">
               <th className="p-4">Tópico</th>
@@ -779,17 +780,25 @@ export default function ExpensesSection({
             )}
           </div>
         ) : (
-          <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-            {filteredVisibleExpenses.map((exp) => {
+          <DayGroups
+            items={filteredVisibleExpenses}
+            getDate={(exp) => exp.date}
+            getSummary={(list) =>
+              formatCurrency(
+                list
+                  .filter((e) => e.confirmed)
+                  .reduce((sum, e) => sum + e.amount, 0)
+              )
+            }
+            renderItem={(exp) => {
               const topic = topics.find((t) => t.id === exp.topicId);
               return (
                 <button
-                  key={exp.id}
                   onClick={() => setSelectedExpenseDetail(exp)}
-                  className="w-full text-left p-4 hover:bg-muted/30 transition-all active:scale-[0.98]"
+                  className="w-full rounded-2xl px-1 py-3 text-left hover:bg-muted/30 transition-all active:scale-[0.98]"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-rose-500/10 text-rose-400">
+                    <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-expense-muted text-expense">
                       {topic ? (
                         renderIcon(topic.icon, 'h-5 w-5')
                       ) : (
@@ -804,8 +813,6 @@ export default function ExpensesSection({
                         <span className="truncate">
                           {topic?.name || 'Sin Tópico'}
                         </span>
-                        <span>•</span>
-                        <span className="font-mono">{exp.date}</span>
                       </div>
                     </div>
                     <div className="text-right shrink-0 flex items-center gap-3">
@@ -838,15 +845,15 @@ export default function ExpensesSection({
                   </div>
                 </button>
               );
-            })}
-          </div>
+            }}
+          />
         )}
       </div>
 
       {/* MOBILE DETAIL MODAL */}
       {selectedExpenseDetail && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 md:hidden animate-in fade-in">
-          <div className="bg-card rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
+          <div className="bg-popover rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
             <div className="p-6">
               <div className="flex justify-between items-start mb-6">
                 <div className="flex items-center gap-3">
@@ -1021,7 +1028,7 @@ export default function ExpensesSection({
       {/* Add / Edit Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-popover rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <MinusCircle className="h-5 w-5 text-rose-400" />
@@ -1117,7 +1124,7 @@ export default function ExpensesSection({
                       <option
                         key={t.id}
                         value={t.id}
-                        className="bg-card text-muted-foreground"
+                        className="bg-popover text-muted-foreground"
                       >
                         {t.name}
                       </option>
@@ -1196,7 +1203,7 @@ export default function ExpensesSection({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 text-xs font-bold text-[#070809] bg-rose-400 hover:bg-rose-300 rounded-lg transition-colors"
+                  className="flex-1 px-4 py-2 text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors"
                 >
                   {editingExpense ? 'Guardar Cambios' : 'Registrar Gasto'}
                 </button>

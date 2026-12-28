@@ -587,7 +587,7 @@ export default function SavingsSection({
             <>
               {/* DESKTOP TABLE */}
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-left text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-border/40 bg-muted/30 text-muted-foreground/80 text-[10px] font-bold uppercase tracking-widest">
                       <th className="p-4">Meta Destino</th>
@@ -719,7 +719,7 @@ export default function SavingsSection({
       {/* MOBILE Contribution Detail Modal */}
       {selectedContributionDetail && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 md:hidden animate-in fade-in">
-          <div className="bg-card rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
+          <div className="bg-popover rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
             <div className="p-6">
               <div className="flex justify-between items-start mb-6">
                 <div className="flex items-center gap-3">
@@ -791,7 +791,7 @@ export default function SavingsSection({
       {/* Goal Modal */}
       {isGoalModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-popover rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <Target className="h-5 w-5 text-primary" />
@@ -868,7 +868,7 @@ export default function SavingsSection({
                     <option
                       key={t.id}
                       value={t.id}
-                      className="bg-card text-muted-foreground"
+                      className="bg-popover text-muted-foreground"
                     >
                       {t.name}
                     </option>
@@ -899,7 +899,7 @@ export default function SavingsSection({
       {/* Deposit/Contribution Modal */}
       {isContributionModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-card rounded-2xl max-w-sm w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-popover rounded-2xl max-w-sm w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <ArrowDownCircle className="h-5 w-5 text-savings" />
@@ -939,7 +939,7 @@ export default function SavingsSection({
                     <option
                       key={g.id}
                       value={g.id}
-                      className="bg-card text-muted-foreground"
+                      className="bg-popover text-muted-foreground"
                     >
                       {g.name}
                     </option>

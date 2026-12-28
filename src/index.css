@@ -1,11 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Amounts use the interface font; .font-mono only aligns their digits. */
+  --font-mono: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -103,99 +104,103 @@
   --sidebar-accent-foreground: oklch(0.3 0.04 168);
   --sidebar-border: oklch(0.9 0.01 150);
   --sidebar-ring: oklch(0.48 0.08 168);
+  --page-backdrop: none;
 }
 
+/* Night theme. The two blocks below must stay identical. */
 .dark {
   color-scheme: dark;
-  --background: oklch(0.19 0.015 165);
-  --foreground: oklch(0.94 0.01 150);
-  --card: oklch(0.23 0.018 165);
-  --card-foreground: oklch(0.94 0.01 150);
-  --popover: oklch(0.23 0.018 165);
-  --popover-foreground: oklch(0.94 0.01 150);
-  --primary: oklch(0.68 0.11 165);
-  --primary-foreground: oklch(0.18 0.02 165);
-  --secondary: oklch(0.28 0.02 165);
-  --secondary-foreground: oklch(0.94 0.01 150);
-  --muted: oklch(0.27 0.015 165);
-  --muted-foreground: oklch(0.68 0.02 155);
-  --accent: oklch(0.31 0.03 165);
-  --accent-foreground: oklch(0.94 0.02 150);
-  --destructive: oklch(0.68 0.18 25);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.68 0.11 165);
-
-  --income: oklch(0.72 0.13 158);
-  --income-foreground: oklch(0.18 0.02 158);
-  --income-muted: oklch(0.3 0.05 158);
-  --expense: oklch(0.7 0.16 32);
-  --expense-foreground: oklch(0.18 0.02 32);
-  --expense-muted: oklch(0.32 0.07 32);
-  --savings: oklch(0.68 0.12 265);
-  --savings-foreground: oklch(0.16 0.02 265);
-  --savings-muted: oklch(0.3 0.06 265);
-
-  --chart-1: oklch(0.72 0.13 158);
-  --chart-2: oklch(0.7 0.16 32);
-  --chart-3: oklch(0.68 0.12 265);
-  --chart-4: oklch(0.75 0.13 75);
-  --chart-5: oklch(0.68 0.09 200);
-  --sidebar: oklch(0.22 0.018 165);
-  --sidebar-foreground: oklch(0.9 0.01 150);
-  --sidebar-primary: oklch(0.68 0.11 165);
-  --sidebar-primary-foreground: oklch(0.18 0.02 165);
-  --sidebar-accent: oklch(0.3 0.03 165);
-  --sidebar-accent-foreground: oklch(0.94 0.02 150);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.68 0.11 165);
+  --background: #0b1426;
+  --foreground: #f8fafc;
+  --card: rgb(255 255 255 / 6%);
+  --card-foreground: #f8fafc;
+  --popover: #14203a;
+  --popover-foreground: #f8fafc;
+  --primary: #38bdf8;
+  --primary-foreground: #071323;
+  --secondary: rgb(255 255 255 / 10%);
+  --secondary-foreground: #f8fafc;
+  --muted: rgb(255 255 255 / 9%);
+  --muted-foreground: #a3b1c7;
+  --accent: rgb(56 189 248 / 16%);
+  --accent-foreground: #e0f2fe;
+  --destructive: #fb7185;
+  --border: rgb(255 255 255 / 12%);
+  --input: rgb(255 255 255 / 16%);
+  --ring: #38bdf8;
+  --income: #34d399;
+  --income-foreground: #062018;
+  --income-muted: rgb(52 211 153 / 16%);
+  --expense: #fb923c;
+  --expense-foreground: #2a1204;
+  --expense-muted: rgb(251 146 60 / 16%);
+  --savings: #a5b4fc;
+  --savings-foreground: #11163a;
+  --savings-muted: rgb(165 180 252 / 16%);
+  --chart-1: #34d399;
+  --chart-2: #fb923c;
+  --chart-3: #a5b4fc;
+  --chart-4: #fbbf24;
+  --chart-5: #38bdf8;
+  --sidebar: rgb(255 255 255 / 3%);
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-primary: #38bdf8;
+  --sidebar-primary-foreground: #071323;
+  --sidebar-accent: rgb(255 255 255 / 10%);
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: rgb(255 255 255 / 10%);
+  --sidebar-ring: #38bdf8;
+  --page-backdrop: radial-gradient(60rem 40rem at 0% -10%, rgb(56 189 248 / 22%), transparent 65%),
+    radial-gradient(60rem 30rem at 80% 110%, rgb(251 146 60 / 20%), transparent 65%),
+    linear-gradient(#0b1426 0%, #09101e 58%, #13111c 100%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     color-scheme: dark;
-    --background: oklch(0.19 0.015 165);
-    --foreground: oklch(0.94 0.01 150);
-    --card: oklch(0.23 0.018 165);
-    --card-foreground: oklch(0.94 0.01 150);
-    --popover: oklch(0.23 0.018 165);
-    --popover-foreground: oklch(0.94 0.01 150);
-    --primary: oklch(0.68 0.11 165);
-    --primary-foreground: oklch(0.18 0.02 165);
-    --secondary: oklch(0.28 0.02 165);
-    --secondary-foreground: oklch(0.94 0.01 150);
-    --muted: oklch(0.27 0.015 165);
-    --muted-foreground: oklch(0.68 0.02 155);
-    --accent: oklch(0.31 0.03 165);
-    --accent-foreground: oklch(0.94 0.02 150);
-    --destructive: oklch(0.68 0.18 25);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 14%);
-    --ring: oklch(0.68 0.11 165);
-
-    --income: oklch(0.72 0.13 158);
-    --income-foreground: oklch(0.18 0.02 158);
-    --income-muted: oklch(0.3 0.05 158);
-    --expense: oklch(0.7 0.16 32);
-    --expense-foreground: oklch(0.18 0.02 32);
-    --expense-muted: oklch(0.32 0.07 32);
-    --savings: oklch(0.68 0.12 265);
-    --savings-foreground: oklch(0.16 0.02 265);
-    --savings-muted: oklch(0.3 0.06 265);
-
-    --chart-1: oklch(0.72 0.13 158);
-    --chart-2: oklch(0.7 0.16 32);
-    --chart-3: oklch(0.68 0.12 265);
-    --chart-4: oklch(0.75 0.13 75);
-    --chart-5: oklch(0.68 0.09 200);
-    --sidebar: oklch(0.22 0.018 165);
-    --sidebar-foreground: oklch(0.9 0.01 150);
-    --sidebar-primary: oklch(0.68 0.11 165);
-    --sidebar-primary-foreground: oklch(0.18 0.02 165);
-    --sidebar-accent: oklch(0.3 0.03 165);
-    --sidebar-accent-foreground: oklch(0.94 0.02 150);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.68 0.11 165);
+    --background: #0b1426;
+    --foreground: #f8fafc;
+    --card: rgb(255 255 255 / 6%);
+    --card-foreground: #f8fafc;
+    --popover: #14203a;
+    --popover-foreground: #f8fafc;
+    --primary: #38bdf8;
+    --primary-foreground: #071323;
+    --secondary: rgb(255 255 255 / 10%);
+    --secondary-foreground: #f8fafc;
+    --muted: rgb(255 255 255 / 9%);
+    --muted-foreground: #a3b1c7;
+    --accent: rgb(56 189 248 / 16%);
+    --accent-foreground: #e0f2fe;
+    --destructive: #fb7185;
+    --border: rgb(255 255 255 / 12%);
+    --input: rgb(255 255 255 / 16%);
+    --ring: #38bdf8;
+    --income: #34d399;
+    --income-foreground: #062018;
+    --income-muted: rgb(52 211 153 / 16%);
+    --expense: #fb923c;
+    --expense-foreground: #2a1204;
+    --expense-muted: rgb(251 146 60 / 16%);
+    --savings: #a5b4fc;
+    --savings-foreground: #11163a;
+    --savings-muted: rgb(165 180 252 / 16%);
+    --chart-1: #34d399;
+    --chart-2: #fb923c;
+    --chart-3: #a5b4fc;
+    --chart-4: #fbbf24;
+    --chart-5: #38bdf8;
+    --sidebar: rgb(255 255 255 / 3%);
+    --sidebar-foreground: #e2e8f0;
+    --sidebar-primary: #38bdf8;
+    --sidebar-primary-foreground: #071323;
+    --sidebar-accent: rgb(255 255 255 / 10%);
+    --sidebar-accent-foreground: #f8fafc;
+    --sidebar-border: rgb(255 255 255 / 10%);
+    --sidebar-ring: #38bdf8;
+    --page-backdrop: radial-gradient(60rem 40rem at 0% -10%, rgb(56 189 248 / 22%), transparent 65%),
+    radial-gradient(60rem 30rem at 80% 110%, rgb(251 146 60 / 20%), transparent 65%),
+    linear-gradient(#0b1426 0%, #09101e 58%, #13111c 100%);
   }
 }
 
@@ -205,6 +210,17 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--page-backdrop);
+    pointer-events: none;
+  }
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 }
 

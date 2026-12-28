@@ -63,7 +63,7 @@ export function InfoTip({ label, title, children }: Props) {
             id={panelId}
             role="dialog"
             aria-label={title ?? label}
-            className="fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 rounded-2xl border border-border bg-card p-4 text-left shadow-2xl md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-2 md:w-80 md:translate-y-0"
+            className="fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 rounded-2xl border border-border bg-popover p-4 text-left shadow-2xl md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-2 md:w-80 md:translate-y-0"
           >
             {title && (
               <p className="mb-1 text-sm font-semibold text-foreground">

@@ -96,7 +96,7 @@ const CategoryBudget: React.FC<CategoryBudgetProps> = ({
         : 'normal';
 
   return (
-    <div className="space-y-5 rounded-2xl border border-border bg-card p-5">
+    <div className="space-y-6">
       {/* Total summary */}
       <div>
         <div className="mb-1.5 flex flex-wrap items-end justify-between gap-2">
@@ -146,9 +146,14 @@ const CategoryBudget: React.FC<CategoryBudgetProps> = ({
           return (
             <li key={row.topicId}>
               <div className="flex items-center gap-2 mb-1">
-                <Icon className="size-4.5 shrink-0 text-muted-foreground" />
-                <span className="font-semibold text-sm text-foreground break-words">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                  <Icon className="size-4.5" />
+                </span>
+                <span className="min-w-0 flex-1 font-semibold text-sm text-foreground break-words">
                   {row.name}
+                </span>
+                <span className="text-sm font-bold text-foreground">
+                  {Math.round(row.percent)}%
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-1.5">
@@ -178,9 +183,9 @@ const CategoryBudget: React.FC<CategoryBudgetProps> = ({
                     : `Excedido por ${formatCurrency(Math.abs(row.remaining))}`}
                 </span>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-8 overflow-hidden rounded-xl border border-dashed border-foreground/25">
                 <div
-                  className={`h-full rounded-full ${style.bar}`}
+                  className={`h-full rounded-xl ${style.bar}`}
                   style={{ width: `${barWidth}%` }}
                 />
               </div>

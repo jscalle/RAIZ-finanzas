@@ -60,7 +60,7 @@ export function AttachSheet({ open, onClose, onPick }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label="Adjuntar"
-        className="relative w-full max-w-md rounded-t-3xl border border-border bg-card p-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] shadow-2xl md:rounded-3xl"
+        className="relative w-full max-w-md rounded-t-3xl border border-border bg-popover p-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] shadow-2xl md:rounded-3xl"
       >
         <div
           className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-border md:hidden"

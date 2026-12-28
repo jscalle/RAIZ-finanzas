@@ -19,6 +19,7 @@ import {
 import { Income, Topic, Withdrawal } from '../types';
 import { renderIcon } from './renderIcon';
 import { parseFormattedNumber } from '../lib/mathEngine';
+import { DayGroups } from './DayGroups';
 import { InfoTip } from './InfoTip';
 
 const renderReconciliationBadge = (status?: string, source?: string) => {
@@ -390,7 +391,7 @@ export default function IncomesSection({
         </div>
       )}
       {/* 1. Main Incomes Card */}
-      <div className="bg-card rounded-2xl p-6 border border-border/40 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h2 className="text-xl font-light text-foreground flex items-center gap-2">
@@ -407,7 +408,7 @@ export default function IncomesSection({
           </div>
           <button
             onClick={handleOpenAddIncome}
-            className="w-full sm:w-auto px-4 py-2 text-sm font-bold text-[#070809] bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full sm:w-auto px-4 py-2 text-sm font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             id="btn_add_income"
           >
             <Plus className="h-4 w-4" />
@@ -417,7 +418,7 @@ export default function IncomesSection({
 
         {/* Summary Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-muted/50 p-4 rounded-xl border border-border/40">
+          <div className="rounded-3xl border border-border bg-card p-5">
             <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold">
               Total Ingresos
             </span>
@@ -425,7 +426,7 @@ export default function IncomesSection({
               {formatCurrency(totalIncomes)}
             </span>
           </div>
-          <div className="bg-muted/50 p-4 rounded-xl border border-border/40">
+          <div className="rounded-3xl border border-border bg-card p-5">
             <span className="block text-[10px] text-emerald-500 uppercase tracking-widest font-bold flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
               Ingresos Confirmados
@@ -434,7 +435,7 @@ export default function IncomesSection({
               {formatCurrency(confirmedIncomes)}
             </span>
           </div>
-          <div className="bg-muted/50 p-4 rounded-xl border border-border/40">
+          <div className="rounded-3xl border border-border bg-card p-5">
             <span className="block text-[10px] text-amber-500 uppercase tracking-widest font-bold flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span>
               Ingresos Pendientes
@@ -488,7 +489,7 @@ export default function IncomesSection({
                   aria-label="Filtrar ingresos por categoría"
                   value={selectedCategoryId}
                   onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  className="flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-emerald-400 cursor-pointer"
+                  className="min-w-0 flex-1 sm:flex-initial sm:min-w-[210px] px-2.5 py-1.5 rounded-lg border border-border/60 bg-card text-xs text-foreground focus:outline-none focus:border-emerald-400 cursor-pointer"
                 >
                   <option value="ALL">
                     Todas las categorías ({dateFilteredIncomes.length})
@@ -567,7 +568,7 @@ export default function IncomesSection({
 
         {/* DESKTOP Incomes Table */}
         <div className="hidden md:block overflow-x-auto border border-border/40 rounded-xl bg-card/40">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left text-sm border-collapse">
             <thead>
               <tr className="border-b border-border/40 bg-muted/30 text-muted-foreground/80 text-[10px] font-bold uppercase tracking-widest">
                 <th className="p-4">Tópico</th>
@@ -760,17 +761,25 @@ export default function IncomesSection({
               )}
             </div>
           ) : (
-            <div className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-              {filteredIncomes.map((inc) => {
+            <DayGroups
+              items={filteredIncomes}
+              getDate={(inc) => inc.date}
+              getSummary={(list) =>
+                formatCurrency(
+                  list
+                    .filter((i) => i.confirmed)
+                    .reduce((sum, i) => sum + i.amount, 0)
+                )
+              }
+              renderItem={(inc) => {
                 const topic = topics.find((t) => t.id === inc.topicId);
                 return (
                   <button
-                    key={inc.id}
                     onClick={() => setSelectedIncomeDetail(inc)}
-                    className="w-full text-left p-4 hover:bg-muted/30 transition-all active:scale-[0.98]"
+                    className="w-full rounded-2xl px-1 py-3 text-left hover:bg-muted/30 transition-all active:scale-[0.98]"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-income-muted text-income">
                         {topic ? (
                           renderIcon(topic.icon, 'h-5 w-5')
                         ) : (
@@ -785,8 +794,6 @@ export default function IncomesSection({
                           <span className="truncate">
                             {topic?.name || 'Sin Tópico'}
                           </span>
-                          <span>•</span>
-                          <span className="font-mono">{inc.date}</span>
                         </div>
                       </div>
                       <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
@@ -806,14 +813,14 @@ export default function IncomesSection({
                     </div>
                   </button>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </div>
       </div>
 
       {/* 2. ATM Withdrawals Sub-section */}
-      <div className="bg-card rounded-2xl p-6 border border-border/40 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h2 className="text-lg font-light text-foreground flex items-center gap-2">
@@ -831,7 +838,7 @@ export default function IncomesSection({
           </div>
           <button
             onClick={handleOpenAddWth}
-            className="w-full sm:w-auto px-4 py-2 text-sm font-bold text-background bg-cyan-400 hover:bg-cyan-300 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full sm:w-auto px-4 py-2 text-sm font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             Registrar Retiro
@@ -840,7 +847,7 @@ export default function IncomesSection({
 
         {/* Stats Summary for Withdrawals */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-muted/50 p-4 rounded-xl border border-border/40">
+          <div className="rounded-3xl border border-border bg-card p-5">
             <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold">
               Total Retirado del Cajero
             </span>
@@ -848,7 +855,7 @@ export default function IncomesSection({
               {formatCurrency(totalWithdrawals)}
             </span>
           </div>
-          <div className="bg-muted/50 p-4 rounded-xl border border-border/40">
+          <div className="rounded-3xl border border-border bg-card p-5">
             <span className="block text-[10px] text-emerald-400 uppercase tracking-widest font-bold">
               Caja de Efectivo en Mano actual
             </span>
@@ -860,7 +867,7 @@ export default function IncomesSection({
 
         {/* DESKTOP Withdrawals Table */}
         <div className="hidden md:block overflow-x-auto border border-border/40 rounded-xl bg-muted/20">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left text-sm border-collapse">
             <thead>
               <tr className="border-b border-border/40 bg-muted/30 text-muted-foreground/80 text-[10px] font-bold uppercase tracking-widest">
                 <th className="p-4">Detalle / Cajero</th>
@@ -963,7 +970,7 @@ export default function IncomesSection({
       {/* MOBILE Income Detail Modal */}
       {selectedIncomeDetail && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 md:hidden animate-in fade-in">
-          <div className="bg-card rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
+          <div className="bg-popover rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
             <div className="p-6">
               <div className="flex justify-between items-start mb-6">
                 <div className="flex items-center gap-3">
@@ -1092,7 +1099,7 @@ export default function IncomesSection({
       {/* MOBILE Withdrawal Detail Modal */}
       {selectedWthDetail && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 md:hidden animate-in fade-in">
-          <div className="bg-card rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
+          <div className="bg-popover rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
             <div className="p-6">
               <div className="flex justify-between items-start mb-6">
                 <div className="flex items-center gap-3">
@@ -1159,7 +1166,7 @@ export default function IncomesSection({
       {/* Income Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-popover rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-muted/30 shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <PlusCircle className="h-5 w-5 text-emerald-400" />
@@ -1252,7 +1259,7 @@ export default function IncomesSection({
                       <option
                         key={t.id}
                         value={t.id}
-                        className="bg-card text-muted-foreground"
+                        className="bg-popover text-muted-foreground"
                       >
                         {t.name}
                       </option>
@@ -1287,7 +1294,7 @@ export default function IncomesSection({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 text-xs font-bold text-[#070809] bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors"
+                  className="flex-1 px-4 py-2 text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors"
                 >
                   {editingIncome ? 'Guardar Cambios' : 'Registrar Ingreso'}
                 </button>
@@ -1300,7 +1307,7 @@ export default function IncomesSection({
       {/* ATM Withdrawal Modal */}
       {isWthOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-card rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-popover rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-cyan-400" />
