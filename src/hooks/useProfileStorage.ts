@@ -5,6 +5,8 @@ import {
   Expense,
   SavingGoal,
   SavingContribution,
+  SavingsMovement,
+  SavingsPocket,
   Withdrawal,
 } from '../types';
 import {
@@ -17,7 +19,7 @@ import {
 
 /**
  * Owns the per-profile financial state (topics, incomes, expenses, goals,
- * contributions, withdrawals, starting savings) backed by localStorage.
+ * contributions, withdrawals, savings pockets and movements, starting savings) backed by localStorage.
  *
  * The offline localStorage fallbacks only run when cloud sync is disabled,
  * exactly mirroring the original App.tsx behavior. State initializers and
@@ -64,6 +66,20 @@ export function useProfileStorage(profile: string, syncEnabled: boolean) {
     return [];
   });
 
+  const [savingsPockets, setSavingsPockets] = useState<SavingsPocket[]>(() => {
+    const local = localStorage.getItem(`p_savings_pockets_${profile}`);
+    if (local) return JSON.parse(local);
+    return [];
+  });
+
+  const [savingsMovements, setSavingsMovements] = useState<SavingsMovement[]>(
+    () => {
+      const local = localStorage.getItem(`p_savings_movements_${profile}`);
+      if (local) return JSON.parse(local);
+      return [];
+    }
+  );
+
   const [startingSavings, setStartingSavings] = useState<number>(() => {
     const local = localStorage.getItem(`p_starting_savings_${profile}`);
     if (local) return parseFloat(local);
@@ -103,6 +119,20 @@ export function useProfileStorage(profile: string, syncEnabled: boolean) {
 
   useEffect(() => {
     localStorage.setItem(
+      `p_savings_pockets_${profile}`,
+      JSON.stringify(savingsPockets)
+    );
+  }, [savingsPockets, profile, syncEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      `p_savings_movements_${profile}`,
+      JSON.stringify(savingsMovements)
+    );
+  }, [savingsMovements, profile, syncEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem(
       `p_starting_savings_${profile}`,
       startingSavings.toString()
     );
@@ -121,6 +151,10 @@ export function useProfileStorage(profile: string, syncEnabled: boolean) {
     setContributions,
     withdrawals,
     setWithdrawals,
+    savingsPockets,
+    setSavingsPockets,
+    savingsMovements,
+    setSavingsMovements,
     startingSavings,
     setStartingSavings,
   };

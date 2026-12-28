@@ -3,28 +3,37 @@ import {
   AlertCircle,
   ArrowDownCircle,
   Check,
-  Edit2,
-  Lock,
   Pencil,
-  PiggyBank,
   Plus,
-  ShieldCheck,
   Target,
   Trash2,
   X,
 } from 'lucide-react';
-import { Expense, SavingGoal, SavingContribution, Topic } from '../types';
+import {
+  Expense,
+  SavingGoal,
+  SavingContribution,
+  SavingsMovement,
+  SavingsPocket,
+  Topic,
+} from '../types';
 import { renderIcon } from './renderIcon';
 import { parseFormattedNumber } from '../lib/mathEngine';
+import {
+  DEFAULT_POCKET_ID,
+  SavingsSummary,
+  goalSavedAmount,
+} from '../lib/savingsPockets';
 import { InfoTip } from './InfoTip';
+import { SavingsPockets } from './SavingsPockets';
 
 interface SavingsSectionProps {
   goals: SavingGoal[];
   contributions: SavingContribution[];
   topics: Topic[];
   startingSavings: number;
-  totalContributions?: number;
-  expensesFromSavings?: number;
+  summary: SavingsSummary;
+  savingsMovements: SavingsMovement[];
   savingsExpenses?: Expense[];
   onUpdateStartingSavings: (amount: number) => void;
   onAddGoal: (
@@ -46,7 +55,8 @@ interface SavingsSectionProps {
     amount: number,
     description: string,
     date: string,
-    deductFromIncomes: boolean
+    deductFromIncomes: boolean,
+    pocketId?: string
   ) => void;
   onEditContribution: (
     id: string,
@@ -56,6 +66,10 @@ interface SavingsSectionProps {
     date: string
   ) => void;
   onDeleteContribution: (id: string) => void;
+  onSavePocket: (pocket: SavingsPocket) => void;
+  onDeletePocket: (id: string) => void;
+  onAddSavingsMovement: (movement: Omit<SavingsMovement, 'id'>) => void;
+  onDeleteSavingsMovement: (id: string) => void;
   currentAvailableIncomes: number;
   formatCurrency: (amount: number, forceNoDecimals?: boolean) => string;
 }
@@ -65,8 +79,8 @@ export default function SavingsSection({
   contributions,
   topics,
   startingSavings,
-  totalContributions: totalContributionsProp,
-  expensesFromSavings: expensesFromSavingsProp,
+  summary,
+  savingsMovements,
   savingsExpenses = [],
   onUpdateStartingSavings,
   onAddGoal,
@@ -75,6 +89,10 @@ export default function SavingsSection({
   onAddContribution,
   onEditContribution,
   onDeleteContribution,
+  onSavePocket,
+  onDeletePocket,
+  onAddSavingsMovement,
+  onDeleteSavingsMovement,
   currentAvailableIncomes,
   formatCurrency,
 }: SavingsSectionProps) {
@@ -94,6 +112,7 @@ export default function SavingsSection({
   const [selectedContributionDetail, setSelectedContributionDetail] =
     useState<SavingContribution | null>(null);
   const [selectedGoalId, setSelectedGoalId] = useState('');
+  const [selectedPocketId, setSelectedPocketId] = useState(DEFAULT_POCKET_ID);
   const [contributionAmount, setContributionAmount] = useState('');
   const [contributionDesc, setContributionDesc] = useState('');
   const [contributionDate, setContributionDate] = useState(
@@ -110,20 +129,9 @@ export default function SavingsSection({
     (t) => t.type === 'SAVINGS' || t.type === 'BOTH'
   );
 
-  // Calculations (use accumulated totals when provided so savings expenses & prior months reflect immediately)
-  const totalContributions =
-    totalContributionsProp !== undefined
-      ? totalContributionsProp
-      : contributions.reduce((sum, c) => sum + c.amount, 0);
-  const totalSavingsUsed =
-    expensesFromSavingsProp !== undefined
-      ? expensesFromSavingsProp
-      : savingsExpenses
-          .filter((e) => e.confirmed)
-          .reduce((sum, e) => sum + e.amount, 0);
-  const totalSavingsPool = Math.max(
-    0,
-    startingSavings + totalContributions - totalSavingsUsed
+  const totalSavingsUsed = savingsExpenses.reduce(
+    (sum, e) => sum + e.amount,
+    0
   );
 
   // Goal Submit
@@ -232,7 +240,8 @@ export default function SavingsSection({
         amountVal,
         contributionDesc.trim() || 'Aporte a meta de ahorro',
         contributionDate,
-        deductFromIncomes
+        deductFromIncomes,
+        selectedPocketId
       );
     }
 
@@ -250,6 +259,7 @@ export default function SavingsSection({
     }
     setEditingContribution(null);
     setSelectedGoalId(goals[0].id);
+    setSelectedPocketId(DEFAULT_POCKET_ID);
     setContributionAmount('');
     setContributionDesc('');
     setContributionDate(new Date().toISOString().split('T')[0]);
@@ -279,134 +289,49 @@ export default function SavingsSection({
 
   return (
     <div
-      className="bg-card rounded-2xl p-6 border border-border/40 space-y-6"
+      className="space-y-8"
       id="savings_panel"
     >
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-xl font-light text-foreground flex items-center gap-2">
-            <PiggyBank className="h-5 w-5 text-pink-400" />
-            Plan de Ahorros y Metas
-            <InfoTip
-              label="Más información sobre el plan de ahorros y metas"
-              title="Plan de Ahorros y Metas"
-            >
-              Constituye un colchón financiero y define metas claras. Reasigna
-              ingresos corrientes hacia tus fondos de ahorro.
-            </InfoTip>
-          </h2>
-        </div>
-        <div className="flex gap-2 w-full sm:w-auto">
+      <h2 className="flex items-center gap-2 text-xl font-bold text-foreground">
+        Plan de Ahorros y Metas
+        <InfoTip
+          label="Más información sobre el plan de ahorros y metas"
+          title="Plan de Ahorros y Metas"
+        >
+          Constituye un colchón financiero y define metas claras. Una meta es
+          para qué ahorras; un bolsillo es dónde está la plata. Cada meta suma
+          el saldo de sus bolsillos.
+        </InfoTip>
+      </h2>
+
+      <SavingsPockets
+        summary={summary}
+        movements={savingsMovements}
+        goals={goals}
+        onDeposit={handleOpenAddContribution}
+        onSavePocket={onSavePocket}
+        onDeletePocket={onDeletePocket}
+        onAddMovement={onAddSavingsMovement}
+        onDeleteMovement={onDeleteSavingsMovement}
+        formatCurrency={formatCurrency}
+      />
+
+      {/* Saving Goals Grid */}
+      <div>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="text-lg font-bold text-foreground">
+            Metas
+          </h3>
           <button
+            type="button"
             onClick={handleOpenAddGoal}
-            className="flex-1 sm:flex-initial px-4 py-2 text-sm font-bold text-muted-foreground bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/10 flex items-center justify-center gap-1.5 cursor-pointer"
             id="btn_add_goal"
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground"
           >
             <Plus className="h-4 w-4" />
             Nueva Meta
           </button>
-          <button
-            onClick={handleOpenAddContribution}
-            className="flex-1 sm:flex-initial px-4 py-2 text-sm font-bold text-[#070809] bg-pink-400 hover:bg-pink-300 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-            id="btn_open_deposit"
-          >
-            <ArrowDownCircle className="h-4 w-4" />
-            Depositar Ahorro
-          </button>
         </div>
-      </div>
-
-      {/* Stats Summary Card */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
-          <div>
-            <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold">
-              Colchón Inicial
-            </span>
-            {isEditingStarting ? (
-              <div className="flex items-center gap-1 mt-1">
-                <input
-                  type="text"
-                  value={tempStarting}
-                  onChange={(e) => setTempStarting(e.target.value)}
-                  className="w-24 px-2 py-1 bg-white/5 border border-white/15 rounded text-foreground font-mono text-sm focus:outline-none focus:border-pink-500"
-                />
-                <button
-                  onClick={handleSaveStarting}
-                  className="p-1 bg-pink-500/10 text-pink-400 rounded hover:bg-pink-500/20"
-                >
-                  <Check className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-xl font-semibold text-muted-foreground font-mono">
-                  {formatCurrency(startingSavings)}
-                </span>
-                <button
-                  onClick={() => {
-                    setTempStarting(startingSavings.toString());
-                    setIsEditingStarting(true);
-                  }}
-                  className="p-1 text-muted-foreground/80 hover:text-pink-400 transition-colors"
-                >
-                  <Edit2 className="h-3 w-3" />
-                </button>
-              </div>
-            )}
-          </div>
-          <Lock className="h-8 w-8 text-muted" />
-        </div>
-
-        <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
-          <div>
-            <span className="text-[10px] text-muted-foreground/80 font-bold uppercase tracking-wider block font-mono">
-              Aportes Acumulados
-            </span>
-            <span className="text-xl font-bold text-savings font-mono mt-0.5 block">
-              {formatCurrency(totalContributions)}
-            </span>
-          </div>
-          <PiggyBank className="h-8 w-8 text-savings/40" />
-        </div>
-
-        <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
-          <div>
-            <span className="text-[10px] text-muted-foreground/80 font-bold uppercase tracking-wider block font-mono">
-              Usado desde Ahorros
-            </span>
-            <span
-              className={`text-xl font-bold font-mono mt-0.5 block ${
-                totalSavingsUsed > 0 ? 'text-rose-400' : 'text-muted-foreground'
-              }`}
-            >
-              {totalSavingsUsed > 0
-                ? `-${formatCurrency(totalSavingsUsed)}`
-                : formatCurrency(0)}
-            </span>
-          </div>
-          <ArrowDownCircle className="h-8 w-8 text-rose-500/30" />
-        </div>
-
-        <div className="bg-card p-4 rounded-xl border border-border/40 flex justify-between items-center">
-          <div>
-            <span className="block text-[10px] text-muted-foreground/80 uppercase tracking-widest font-bold">
-              Fondo Total Disponible
-            </span>
-            <span className="text-xl font-bold text-foreground mt-1 block font-mono">
-              {formatCurrency(totalSavingsPool)}
-            </span>
-          </div>
-          <ShieldCheck className="h-8 w-8 text-primary/20" />
-        </div>
-      </div>
-
-      {/* Saving Goals Grid */}
-      <div>
-        <h3 className="text-xs font-bold text-muted-foreground/80 uppercase tracking-widest mb-4">
-          Metas de Ahorro Activas
-        </h3>
         {goals.length === 0 ? (
           <div className="rounded-2xl border border-border bg-card p-6">
             No tienes metas de ahorro registradas. Crea una para comenzar a
@@ -414,7 +339,11 @@ export default function SavingsSection({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {goals.map((goal) => {
+            {goals.map((storedGoal) => {
+              const goal = {
+                ...storedGoal,
+                currentAmount: goalSavedAmount(storedGoal, summary),
+              };
               const pct = Math.min(
                 100,
                 (goal.currentAmount / goal.targetAmount) * 100
@@ -492,7 +421,7 @@ export default function SavingsSection({
                       <div className="flex gap-1 flex-col items-end">
                         <div className="flex gap-1">
                           <button
-                            onClick={() => handleOpenEditGoal(goal)}
+                            onClick={() => handleOpenEditGoal(storedGoal)}
                             className="p-1 text-muted-foreground hover:text-primary rounded transition-all cursor-pointer"
                             title="Editar meta"
                           >
@@ -597,10 +526,57 @@ export default function SavingsSection({
         )}
       </div>
 
+      {/* Money saved before using the app */}
+      <div className="flex items-center justify-between gap-3 rounded-3xl border border-border bg-card p-4">
+        <div>
+          <p className="text-sm font-semibold text-foreground">Saldo inicial</p>
+          <p className="text-xs text-muted-foreground">
+            Lo que ya tenías ahorrado antes de usar la app
+          </p>
+        </div>
+        {isEditingStarting ? (
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Saldo inicial"
+              value={tempStarting}
+              onChange={(e) => setTempStarting(e.target.value)}
+              className="w-28 rounded-xl border border-input bg-background/40 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleSaveStarting}
+              aria-label="Guardar saldo inicial"
+              className="flex size-10 cursor-pointer items-center justify-center rounded-full text-primary hover:bg-muted"
+            >
+              <Check className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1">
+            <span className="text-sm font-bold text-foreground">
+              {formatCurrency(startingSavings)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setTempStarting(startingSavings.toString());
+                setIsEditingStarting(true);
+              }}
+              aria-label="Editar saldo inicial"
+              className="flex size-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Contributions Logs */}
       <div>
-        <h3 className="text-xs font-bold text-muted-foreground/80 uppercase tracking-widest mb-3">
-          Historial de Depósitos
+        <h3 className="mb-3 text-lg font-bold text-foreground">
+          Historial de depósitos
         </h3>
         <div className="border border-border/40 rounded-xl bg-card/40 overflow-hidden">
           {contributions.length === 0 ? (
@@ -849,7 +825,7 @@ export default function SavingsSection({
                   value={goalName}
                   onChange={(e) => setGoalName(e.target.value)}
                   placeholder="ej. Fondo de Emergencia, Vacaciones Japón..."
-                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground"
+                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary text-xs bg-white/[0.03] text-foreground"
                 />
               </div>
 
@@ -863,7 +839,7 @@ export default function SavingsSection({
                     value={targetAmount}
                     onChange={(e) => setTargetAmount(e.target.value)}
                     placeholder="0"
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
+                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary text-xs bg-white/[0.03] text-foreground font-mono"
                   />
                 </div>
                 <div>
@@ -874,7 +850,7 @@ export default function SavingsSection({
                     type="date"
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
+                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary text-xs bg-white/[0.03] text-foreground font-mono"
                   />
                 </div>
               </div>
@@ -886,7 +862,7 @@ export default function SavingsSection({
                 <select
                   value={goalTopicId}
                   onChange={(e) => setGoalTopicId(e.target.value)}
-                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 focus:bg-card text-xs bg-white/[0.03] text-foreground"
+                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary focus:bg-card text-xs bg-white/[0.03] text-foreground"
                 >
                   {savingsTopics.map((t) => (
                     <option
@@ -910,7 +886,7 @@ export default function SavingsSection({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 text-xs font-bold text-[#070809] bg-pink-400 hover:bg-pink-300 rounded-lg transition-colors"
+                  className="flex-1 px-4 py-2 text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg transition-colors"
                 >
                   {editingGoal ? 'Guardar Cambios' : 'Crear Meta'}
                 </button>
@@ -926,7 +902,7 @@ export default function SavingsSection({
           <div className="bg-card rounded-2xl max-w-sm w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
               <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
-                <ArrowDownCircle className="h-5 w-5 text-pink-400" />
+                <ArrowDownCircle className="h-5 w-5 text-savings" />
                 {editingContribution
                   ? 'Editar Depósito'
                   : 'Registrar Aporte / Depósito'}
@@ -957,7 +933,7 @@ export default function SavingsSection({
                 <select
                   value={selectedGoalId}
                   onChange={(e) => setSelectedGoalId(e.target.value)}
-                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 focus:bg-card text-xs bg-white/[0.03] text-foreground"
+                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary focus:bg-card text-xs bg-white/[0.03] text-foreground"
                 >
                   {goals.map((g) => (
                     <option
@@ -965,12 +941,34 @@ export default function SavingsSection({
                       value={g.id}
                       className="bg-card text-muted-foreground"
                     >
-                      {g.name} (Meta: ${g.targetAmount}, Falta: $
-                      {g.targetAmount - g.currentAmount})
+                      {g.name}
                     </option>
                   ))}
                 </select>
               </div>
+
+              {!editingContribution && (
+                <div>
+                  <label
+                    htmlFor="deposit_pocket"
+                    className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5"
+                  >
+                    Bolsillo
+                  </label>
+                  <select
+                    id="deposit_pocket"
+                    value={selectedPocketId}
+                    onChange={(e) => setSelectedPocketId(e.target.value)}
+                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary focus:bg-card text-xs bg-white/[0.03] text-foreground"
+                  >
+                    {summary.pockets.map((p) => (
+                      <option key={p.id} value={p.id} className="bg-popover">
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -982,7 +980,7 @@ export default function SavingsSection({
                     value={contributionAmount}
                     onChange={(e) => setContributionAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
+                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary text-xs bg-white/[0.03] text-foreground font-mono"
                   />
                 </div>
                 <div>
@@ -993,7 +991,7 @@ export default function SavingsSection({
                     type="date"
                     value={contributionDate}
                     onChange={(e) => setContributionDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
+                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary text-xs bg-white/[0.03] text-foreground font-mono"
                   />
                 </div>
               </div>
@@ -1007,7 +1005,7 @@ export default function SavingsSection({
                   value={contributionDesc}
                   onChange={(e) => setContributionDesc(e.target.value)}
                   placeholder="ej. Depósito mensual programado..."
-                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground"
+                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-primary text-xs bg-white/[0.03] text-foreground"
                 />
               </div>
 
@@ -1040,7 +1038,7 @@ export default function SavingsSection({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 text-xs font-bold text-[#070809] bg-pink-400 hover:bg-pink-300 rounded-lg transition-colors"
+                  className="flex-1 px-4 py-2 text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg transition-colors"
                 >
                   {editingContribution ? 'Guardar Cambios' : 'Confirmar Aporte'}
                 </button>

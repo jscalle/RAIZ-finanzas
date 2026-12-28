@@ -29,6 +29,8 @@ import {
   Expense,
   SavingGoal,
   SavingContribution,
+  SavingsMovement,
+  SavingsPocket,
   Withdrawal,
   PendingTransaction,
   BalanceAnchor,
@@ -108,6 +110,11 @@ const decrementMonth = (monthString: string) => {
 };
 
 import { calculateFinancials } from './lib/mathEngine';
+import {
+  DEFAULT_POCKET_ID,
+  isSavingsFundedExpense,
+  summarizeSavings,
+} from './lib/savingsPockets';
 
 // Cloud and Gmail Imports
 import {
@@ -251,6 +258,10 @@ export default function App() {
     setContributions,
     withdrawals,
     setWithdrawals,
+    savingsPockets,
+    setSavingsPockets,
+    savingsMovements,
+    setSavingsMovements,
     startingSavings,
     setStartingSavings,
   } = useProfileStorage(profile, syncEnabled);
@@ -618,6 +629,28 @@ export default function App() {
       }
     );
 
+    const unsubSavingsPockets = syncSpaceSubcollection<SavingsPocket>(
+      currentSpaceId,
+      'savings_pockets',
+      (items) => {
+        setSavingsPockets((prev) =>
+          mergeRecords(items, prev, 'savings_pockets')
+        );
+      }
+    );
+
+    const unsubSavingsMovements = syncSpaceSubcollection<SavingsMovement>(
+      currentSpaceId,
+      'savings_movements',
+      (items) => {
+        setSavingsMovements((prev) =>
+          mergeRecords(items, prev, 'savings_movements').sort((a, b) =>
+            b.date.localeCompare(a.date)
+          )
+        );
+      }
+    );
+
     const unsubPendingTransactions = syncSpaceSubcollection<PendingTransaction>(
       currentSpaceId,
       'pending_transactions',
@@ -642,6 +675,8 @@ export default function App() {
       unsubGoals();
       unsubContributions();
       unsubWithdrawals();
+      unsubSavingsPockets();
+      unsubSavingsMovements();
       unsubPendingTransactions();
     };
   }, [
@@ -655,6 +690,8 @@ export default function App() {
     setGoals,
     setContributions,
     setWithdrawals,
+    setSavingsPockets,
+    setSavingsMovements,
   ]);
 
   // 2a. Sync Space Metadata (Real-time updates to members array and properties)
@@ -945,6 +982,12 @@ export default function App() {
     }
     for (const w of withdrawals.filter((item) => !DEMO_SEED_IDS.has(item.id))) {
       await saveSpaceDocument(spaceId, 'withdrawals', w.id, w);
+    }
+    for (const p of savingsPockets) {
+      await saveSpaceDocument(spaceId, 'savings_pockets', p.id, p);
+    }
+    for (const m of savingsMovements) {
+      await saveSpaceDocument(spaceId, 'savings_movements', m.id, m);
     }
   }
 
@@ -1333,6 +1376,12 @@ export default function App() {
     activeMonth === 'all'
       ? withdrawals
       : withdrawals.filter((w) => w.date.substring(0, 7) <= activeMonth);
+  const cumulativeSavingsMovements =
+    activeMonth === 'all'
+      ? savingsMovements
+      : savingsMovements.filter(
+          (m) => m.date.substring(0, 7) <= activeMonth
+        );
 
   // Helper for formatting
   const activeBalanceAnchor = spaceInfo?.balanceAnchor ?? null;
@@ -1344,7 +1393,8 @@ export default function App() {
       cumulativeWithdrawals,
       startingSavings,
       activeBalanceAnchor,
-      activeMonth
+      activeMonth,
+      cumulativeSavingsMovements
     );
   };
 
@@ -1354,8 +1404,17 @@ export default function App() {
     liquidBalance,
     capitalDisponible,
     totalContributions,
-    expensesFromSavings,
   } = calculateDerivedState();
+
+  // Savings are shown as they stand today, whatever month is being viewed.
+  const savingsSummary = summarizeSavings({
+    pockets: savingsPockets,
+    movements: savingsMovements,
+    contributions,
+    expenses,
+    goals,
+    startingSavings,
+  });
 
   // What is left over from earlier months: everything earned minus everything spent up to the
   // end of the previous month, so it counts as available in the month being viewed.
@@ -1371,7 +1430,8 @@ export default function App() {
       withdrawals.filter((w) => upToPrevious(w.date)),
       startingSavings,
       activeBalanceAnchor,
-      prevMonth
+      prevMonth,
+      savingsMovements.filter((m) => upToPrevious(m.date))
     );
     return previous.liquidBalance;
   })();
@@ -2144,7 +2204,8 @@ export default function App() {
     amount: number,
     description: string,
     date: string,
-    deductFromIncomes: boolean
+    deductFromIncomes: boolean,
+    pocketId?: string
   ) => {
     const contribId = `cnt_${Date.now()}`;
     const newContrib: SavingContribution = {
@@ -2153,6 +2214,7 @@ export default function App() {
       amount,
       date,
       description,
+      ...(pocketId && pocketId !== DEFAULT_POCKET_ID ? { pocketId } : {}),
     };
 
     // 1. Update Goal saved balance
@@ -2247,7 +2309,7 @@ export default function App() {
     saveRecord(
       'contributions',
       id,
-      { id, goalId, amount, description, date },
+      { ...oldContrib, goalId, amount, description, date },
       setContributions
     );
   };
@@ -2276,6 +2338,44 @@ export default function App() {
       .forEach((e) => deleteRecord('expenses', e.id, setExpenses));
 
     deleteRecord('contributions', id, setContributions);
+  };
+
+  // Savings pockets: where the saved money is and how it moves
+  const handleSavePocket = (pocket: SavingsPocket) => {
+    saveRecord('savings_pockets', pocket.id, pocket, setSavingsPockets);
+  };
+
+  const handleDeletePocket = (id: string) => {
+    const inUse =
+      contributions.some((c) => c.pocketId === id) ||
+      savingsMovements.some(
+        (m) => m.fromPocketId === id || m.toPocketId === id
+      );
+    if (inUse) {
+      setToast({
+        message:
+          'Este bolsillo tiene movimientos. Elimínalos primero para no perder el historial.',
+        type: 'warning',
+      });
+      return;
+    }
+    deleteRecord('savings_pockets', id, setSavingsPockets);
+  };
+
+  const handleAddSavingsMovement = (
+    movement: Omit<SavingsMovement, 'id'>
+  ) => {
+    const id = `svm_${Date.now()}`;
+    saveRecord(
+      'savings_movements',
+      id,
+      { id, ...movement },
+      setSavingsMovements
+    );
+  };
+
+  const handleDeleteSavingsMovement = (id: string) => {
+    deleteRecord('savings_movements', id, setSavingsMovements);
   };
 
   // ATM Withdrawals Handlers
@@ -3220,15 +3320,13 @@ export default function App() {
                     contributions={filteredContributions}
                     topics={topics}
                     startingSavings={startingSavings}
-                    totalContributions={totalContributions}
-                    expensesFromSavings={expensesFromSavings}
-                    savingsExpenses={cumulativeExpenses.filter(
-                      (e) =>
-                        e.confirmed &&
-                        e.source === 'AHORROS' &&
-                        e.topicId !== 'topic_ahorros' &&
-                        !String(e.id || '').startsWith('exp_from_contrib_')
-                    )}
+                    summary={savingsSummary}
+                    savingsMovements={savingsMovements}
+                    savingsExpenses={expenses.filter(isSavingsFundedExpense)}
+                    onSavePocket={handleSavePocket}
+                    onDeletePocket={handleDeletePocket}
+                    onAddSavingsMovement={handleAddSavingsMovement}
+                    onDeleteSavingsMovement={handleDeleteSavingsMovement}
                     onUpdateStartingSavings={async (val) => {
                       if (syncEnabled && currentSpaceId) {
                         await updateSpaceSavings(currentSpaceId, val);
