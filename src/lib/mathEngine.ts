@@ -9,6 +9,7 @@ import {
   BudgetRow,
   BudgetSummary,
   BalanceAnchor,
+  SavingsMovement,
 } from '../types';
 
 // Consumption thresholds shared with the budget UI.
@@ -40,7 +41,8 @@ export function calculateFinancials(
   withdrawals: Withdrawal[],
   startingSavings: number,
   balanceAnchor?: BalanceAnchor | null,
-  asOfMonth?: string
+  asOfMonth?: string,
+  savingsMovements: SavingsMovement[] = []
 ) {
   const anchorMonth = balanceAnchor?.effectiveDate
     ? balanceAnchor.effectiveDate.slice(0, 7)
@@ -80,7 +82,20 @@ export function calculateFinancials(
   );
 
   const totalSavingsPool =
-    startingSavings + totalContributions - expensesFromSavings;
+    startingSavings +
+    totalContributions -
+    expensesFromSavings -
+    savingsMovements
+      .filter((m) => m.type === 'WITHDRAWAL')
+      .reduce((sum, m) => sum + m.amount, 0) +
+    savingsMovements
+      .filter((m) => m.type === 'ADJUSTMENT')
+      .reduce((sum, m) => sum + m.amount, 0);
+
+  // Money taken out of savings goes back to the available balance; it is not an expense.
+  const returnedFromSavings = savingsMovements
+    .filter((m) => m.type === 'WITHDRAWAL' && afterAnchor(m.date))
+    .reduce((sum, m) => sum + m.amount, 0);
 
   const effectiveContributionsForLiquid = contributions
     .filter((c) => afterAnchor(c.date))
@@ -133,7 +148,8 @@ export function calculateFinancials(
   const currentIncomesPool = Math.max(
     0,
     bankBase +
-      confirmedDigitalIncomes -
+      confirmedDigitalIncomes +
+      returnedFromSavings -
       digitalExpensesFromIncomes -
       effectiveContributionsForLiquid -
       totalWithdrawals

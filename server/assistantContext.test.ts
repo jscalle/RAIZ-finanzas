@@ -137,6 +137,36 @@ describe('getSpaceFullContext', () => {
     expect(ctx?.recentRecords.some((r) => r.amount === 999999)).toBe(false);
   });
 
+  it('tells the assistant where savings are and lowers the goal by withdrawals', async () => {
+    const db = createFakeDb(
+      { startingSavings: 0 },
+      {
+        incomes: [doc('i1', { amount: 1000, topicId: '', date: '2026-11-01' })],
+        goals: [doc('g1', { name: 'Emergencias', targetAmount: 900, currentAmount: 500 })],
+        contributions: [doc('c1', { amount: 500, date: '2026-11-02', goalId: 'g1' })],
+        savings_pockets: [doc('p1', { name: 'CDT', kind: 'CDT', goalId: 'g1', maturityDate: '2027-11-02' })],
+        savings_movements: [
+          doc('m1', { type: 'TRANSFER', amount: 300, date: '2026-11-03', fromPocketId: 'pocket_fondo', toPocketId: 'p1' }),
+          doc('m2', { type: 'WITHDRAWAL', amount: 150, date: '2026-11-04', fromPocketId: 'pocket_fondo' }),
+        ],
+      }
+    );
+
+    const ctx = await getSpaceFullContext(() => db, 'espacio');
+
+    expect(ctx?.financialSummary).toMatchObject({
+      ahorroAcumuladoTotal: 350,
+      ahorroDisponible: 50,
+      ahorroGuardadoEnCdt: 300,
+      disponibleRealParaGastar: 650,
+    });
+    expect(ctx?.bolsillosDeAhorro).toEqual([
+      expect.objectContaining({ nombre: 'Fondo', saldo: 50 }),
+      expect.objectContaining({ nombre: 'CDT', saldo: 300, vence: '2027-11-02' }),
+    ]);
+    expect(ctx?.goals[0]).toMatchObject({ currentAmount: 350 });
+  });
+
   it('carries the balance of earlier months into the available figure and excludes credit card purchases from cash', async () => {
     const db = createFakeDb(
       { startingSavings: 1000 },

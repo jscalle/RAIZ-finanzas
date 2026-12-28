@@ -899,3 +899,74 @@ describe('budgetByCategory', () => {
     expect(summary.totalSpent).toBe(50);
   });
 });
+
+describe('savings movements', () => {
+  const incomes = [
+    {
+      id: 'i1',
+      description: 'Salario',
+      amount: 1000,
+      topicId: 't',
+      date: '2030-01-05',
+      confirmed: true,
+    },
+  ];
+  const contributions = [
+    { id: 'c1', goalId: 'g', amount: 400, date: '2030-01-06', description: '' },
+  ];
+  const run = (type: 'TRANSFER' | 'WITHDRAWAL' | 'ADJUSTMENT', amount: number) =>
+    calculateFinancials(incomes, [], contributions, [], 0, null, undefined, [
+      {
+        id: 'm1',
+        type,
+        amount,
+        date: '2030-01-07',
+        reason: '',
+        fromPocketId: 'a',
+        toPocketId: 'b',
+      },
+    ]);
+
+  it('returns a withdrawal to the available balance without a new expense', () => {
+    const r = run('WITHDRAWAL', 150);
+    expect(r.liquidBalance).toBe(750);
+    expect(r.totalSavingsPool).toBe(250);
+    expect(r.capitalDisponible).toBe(1000);
+  });
+
+  it('leaves balances alone on a transfer', () => {
+    const r = run('TRANSFER', 150);
+    expect(r.liquidBalance).toBe(600);
+    expect(r.totalSavingsPool).toBe(400);
+  });
+
+  it('changes only savings on an adjustment', () => {
+    const r = run('ADJUSTMENT', -100);
+    expect(r.liquidBalance).toBe(600);
+    expect(r.totalSavingsPool).toBe(300);
+  });
+
+  it('ignores withdrawals already covered by the calibrated balance', () => {
+    const r = calculateFinancials(
+      [],
+      [],
+      [],
+      [],
+      400,
+      { amount: 900, effectiveDate: '2030-01-31' },
+      '2030-02',
+      [
+        {
+          id: 'm1',
+          type: 'WITHDRAWAL',
+          amount: 100,
+          date: '2030-01-20',
+          reason: '',
+          fromPocketId: 'a',
+        },
+      ]
+    );
+    expect(r.liquidBalance).toBe(900);
+    expect(r.totalSavingsPool).toBe(300);
+  });
+});

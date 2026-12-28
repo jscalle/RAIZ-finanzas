@@ -61,6 +61,31 @@ export interface SavingContribution {
   amount: number;
   date: string;
   description: string;
+  pocketId?: string; // Pocket that received the deposit; missing means the default "Fondo".
+}
+
+// Where savings physically are (a savings account, a CDT), as opposed to a goal (what they are for).
+export interface SavingsPocket {
+  id: string;
+  name: string;
+  kind: 'LIQUID' | 'CDT';
+  entity?: string;
+  owner?: string; // Person responsible for this money.
+  goalId?: string;
+  maturityDate?: string; // CDT only, YYYY-MM-DD.
+  annualRate?: number; // CDT only, effective annual rate in percent.
+}
+
+// Movements of money already saved. Deposits are SavingContribution records.
+export interface SavingsMovement {
+  id: string;
+  type: 'TRANSFER' | 'WITHDRAWAL' | 'ADJUSTMENT';
+  amount: number; // Positive, except ADJUSTMENT, which is signed.
+  date: string;
+  reason: string;
+  fromPocketId?: string; // TRANSFER and WITHDRAWAL.
+  toPocketId?: string; // TRANSFER and ADJUSTMENT.
+  person?: string;
 }
 
 export interface Withdrawal {

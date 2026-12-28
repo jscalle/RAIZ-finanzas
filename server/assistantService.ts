@@ -88,6 +88,9 @@ ${JSON.stringify(fullContext?.categoryBreakdown || [], null, 2)}
 Metas de Ahorro:
 ${JSON.stringify(fullContext?.goals || [], null, 2)}
 
+Bolsillos de ahorro (dónde está guardada la plata; un CDT no está disponible hasta que vence):
+${JSON.stringify(fullContext?.bolsillosDeAhorro || [], null, 2)}
+
 Últimos movimientos registrados en la base de datos (para responder consultas o evitar duplicados):
 ${JSON.stringify(recentRecords.slice(0, 80))}
 =====================================================

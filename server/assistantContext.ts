@@ -2,6 +2,8 @@
 // Moved verbatim out of server.ts; behaviour unchanged.
 import type { Firestore } from 'firebase-admin/firestore';
 import { calculateFinancials } from '../src/lib/mathEngine';
+import { goalSavedAmount, summarizeSavings } from '../src/lib/savingsPockets';
+import type { SavingGoal, SavingsMovement, SavingsPocket } from '../src/types';
 
 export const DEMO_SEED_IDS = new Set([
   "exp_1",
@@ -83,7 +85,7 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
   try {
     const adminDb = getDb();
     const spaceRef = adminDb.collection("spaces").doc(spaceId);
-    const [spaceDoc, topicsSnap, expSnap, incSnap, goalsSnap, contribSnap, withSnap] = await Promise.all([
+    const [spaceDoc, topicsSnap, expSnap, incSnap, goalsSnap, contribSnap, withSnap, pocketsSnap, movementsSnap] = await Promise.all([
       spaceRef.get(),
       spaceRef.collection("topics").get(),
       spaceRef.collection("expenses").get(),
@@ -91,6 +93,8 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       spaceRef.collection("goals").get(),
       spaceRef.collection("contributions").get(),
       spaceRef.collection("withdrawals").get(),
+      spaceRef.collection("savings_pockets").get(),
+      spaceRef.collection("savings_movements").get(),
     ]);
 
     const spaceData = spaceDoc.data() || {};
@@ -158,14 +162,28 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
 
     const goals = goalsSnap.docs
       .filter((d) => !DEMO_SEED_IDS.has(d.id))
-      .map((d) => d.data());
+      .map((d) => ({ ...d.data(), id: d.id }) as SavingGoal);
     const contributions = contribSnap.docs
       .filter((d) => !DEMO_SEED_IDS.has(d.id))
       .map((d) => ({
         amount: Number(d.data().amount) || 0,
         date: d.data().date || "",
         description: d.data().description || "",
+        goalId: d.data().goalId || "",
+        ...(d.data().pocketId ? { pocketId: String(d.data().pocketId) } : {}),
       }));
+    const savingsPockets = pocketsSnap.docs.map(
+      (d) => ({ ...d.data(), id: d.id }) as SavingsPocket
+    );
+    const savingsMovements = movementsSnap.docs.map(
+      (d) =>
+        ({
+          ...d.data(),
+          id: d.id,
+          amount: Number(d.data().amount) || 0,
+          date: d.data().date || "",
+        }) as SavingsMovement
+    );
 
     const currentMonth = getColombiaDateISO().slice(0, 7);
 
@@ -186,7 +204,8 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       upToPrevious(withdrawals) as never,
       startingSavings,
       balanceAnchor,
-      previousMonth
+      previousMonth,
+      upToPrevious(savingsMovements)
     );
     const saldoMesAnterior = previousFinancials.liquidBalance;
 
@@ -199,7 +218,8 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       upToCurrent(withdrawals) as never,
       startingSavings,
       balanceAnchor,
-      currentMonth
+      currentMonth,
+      upToCurrent(savingsMovements)
     );
     const validExpenses = expenses.filter(
       (e) =>
@@ -208,11 +228,16 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
         !String(e.id || "").startsWith("exp_from_contrib_")
     );
 
-    const expensesFromSavings = validExpenses
-      .filter((e) => e.source === "AHORROS")
-      .reduce((s, e) => s + e.amount, 0);
-    const totalContributions = contributions.reduce((s, c) => s + c.amount, 0);
-    const totalSavingsPool = startingSavings + totalContributions - expensesFromSavings;
+    const savings = summarizeSavings({
+      pockets: savingsPockets,
+      movements: savingsMovements,
+      contributions: contributions as never,
+      expenses: expenses as never,
+      goals: goals as never,
+      startingSavings,
+      today: getColombiaDateISO().slice(0, 10),
+    });
+    const totalSavingsPool = savings.total;
 
     // Per-category spending for currentMonth (excluding internal savings transfers)
     const monthExpenses = validExpenses.filter((e) => (e.date || "").startsWith(currentMonth));
@@ -346,6 +371,8 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
         deudaTcAnteriorPagadaEsteMes,
         ahorroMesActual,
         ahorroAcumuladoTotal: totalSavingsPool,
+        ahorroDisponible: savings.available,
+        ahorroGuardadoEnCdt: savings.locked,
         totalBudgetLimit,
         reservaEnTopesPorEjecutar: unspentWithinLimitsTotal,
         excesosFueraDeTope: overBudgetTotal,
@@ -353,7 +380,15 @@ export async function getSpaceFullContext(getDb: () => Firestore, spaceId: strin
       },
       unpaidCreditExpenses,
       categoryBreakdown,
-      goals,
+      goals: goals.map((g) => ({ ...g, currentAmount: goalSavedAmount(g, savings) })),
+      bolsillosDeAhorro: savings.pockets.map((p) => ({
+        nombre: p.name,
+        tipo: p.kind,
+        entidad: p.entity || "",
+        responsable: p.owner || "",
+        saldo: p.balance,
+        vence: p.maturityDate || "",
+      })),
       recentRecords: recentRecords.slice(0, 120),
     };
   } catch (e) {
