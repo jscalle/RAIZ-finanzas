@@ -283,4 +283,36 @@ describe('ExpensesSection', () => {
     fireEvent.click(crossedBtn);
     expect(onToggleCreditPaid).toHaveBeenCalledWith('c2');
   });
+
+  it('names payment, origin and state icons in the table and explains them on hover and focus', () => {
+    const onToggle = vi.fn();
+    render(
+      <ExpensesSection
+        expenses={[
+          { ...mockExpenses[0], paymentMethod: 'CREDITO', source: 'AHORROS', confirmed: true, creditPaid: false },
+        ]}
+        topics={mockTopics}
+        onAddExpense={vi.fn()}
+        onEditExpense={vi.fn()}
+        onDeleteExpense={vi.fn()}
+        onToggleConfirmExpense={onToggle}
+        formatCurrency={formatCurrency}
+      />
+    );
+    const table = within(screen.getByRole('table'));
+
+    fireEvent.mouseEnter(table.getByRole('img', { name: 'Crédito' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Compra con tarjeta de crédito');
+    fireEvent.mouseLeave(table.getByRole('img', { name: 'Crédito' }));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    fireEvent.focus(table.getByRole('img', { name: 'Ahorros' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('plata ahorrada');
+    fireEvent.keyDown(table.getByRole('img', { name: 'Ahorros' }), { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    expect(table.getByRole('img', { name: 'Sin cruzar TC' })).toBeInTheDocument();
+    fireEvent.click(table.getByRole('button', { name: 'Confirmado' }));
+    expect(onToggle).toHaveBeenCalledWith(mockExpenses[0].id);
+  });
 });

@@ -3,10 +3,14 @@ import CategoryDonut from './CategoryDonut';
 import DayFilterBar, { formatShortDayLabel } from './DayFilterBar';
 import {
   AlertCircle,
+  Banknote,
   Briefcase,
   CheckCircle,
   Clock,
+  CreditCard,
   Filter,
+  Landmark,
+  Link2,
   MessageSquare,
   MinusCircle,
   Pencil,
@@ -16,12 +20,14 @@ import {
   ShoppingBag,
   Trash2,
   TrendingUp,
+  Unlink,
   X,
 } from 'lucide-react';
 import { Expense, Topic } from '../types';
 import { renderIcon } from './renderIcon';
 import { parseFormattedNumber, expensesByCategory } from '../lib/mathEngine';
-import { DayGroups } from './DayGroups';
+import { DayGroups, formatDay } from './DayGroups';
+import { IconChip } from './IconChip';
 import { InfoTip } from './InfoTip';
 
 interface ExpensesSectionProps {
@@ -52,6 +58,42 @@ interface ExpensesSectionProps {
   formatCurrency: (amount: number, forceNoDecimals?: boolean) => string;
   activeMonth?: string;
 }
+
+const PAYMENT_CHIP = {
+  DEBITO: {
+    icon: Landmark,
+    tone: 'cyan',
+    label: 'Débito',
+    detail: 'Salió directamente de la cuenta.',
+  },
+  CREDITO: {
+    icon: CreditCard,
+    tone: 'amber',
+    label: 'Crédito',
+    detail: 'Compra con tarjeta de crédito.',
+  },
+  EFECTIVO: {
+    icon: Banknote,
+    tone: 'green',
+    label: 'Efectivo',
+    detail: 'Se pagó con efectivo en mano.',
+  },
+} as const;
+
+const SOURCE_CHIP = {
+  INGRESOS: {
+    icon: TrendingUp,
+    tone: 'cyan',
+    label: 'Ingresos',
+    detail: 'Se paga con los ingresos corrientes.',
+  },
+  AHORROS: {
+    icon: PiggyBank,
+    tone: 'pink',
+    label: 'Ahorros',
+    detail: 'Se paga con la plata ahorrada.',
+  },
+} as const;
 
 const renderReconciliationBadge = (status?: string, source?: string) => {
   if (status === 'VERIFIED') {
@@ -518,18 +560,18 @@ export default function ExpensesSection({
       )}
 
       {/* DESKTOP TABLE */}
-      <div className="hidden md:block overflow-x-auto border border-border/40 rounded-xl bg-card/40">
+      <div className="hidden lg:block overflow-x-auto border border-border/40 rounded-xl bg-card/40">
         <table className="w-full text-left text-sm border-collapse">
           <thead>
             <tr className="border-b border-border/40 bg-muted/30 text-muted-foreground/80 text-[10px] font-bold uppercase tracking-widest">
-              <th className="p-4">Tópico</th>
-              <th className="p-4">Descripción</th>
-              <th className="p-4">Método de Pago</th>
-              <th className="p-4">Fecha</th>
-              <th className="p-4">Monto</th>
-              <th className="p-4">Origen / Cruce</th>
-              <th className="p-4">Estado</th>
-              <th className="p-4 text-right">Acciones</th>
+              <th className="px-1.5 py-4 xl:px-3">Tópico</th>
+              <th className="px-1.5 py-4 xl:px-3">Descripción</th>
+              <th className="px-1.5 py-4 xl:px-3 text-center">Pago</th>
+              <th className="px-1.5 py-4 xl:px-3">Fecha</th>
+              <th className="px-1.5 py-4 xl:px-3">Monto</th>
+              <th className="px-1.5 py-4 xl:px-3 text-center">Origen</th>
+              <th className="px-1.5 py-4 xl:px-3 text-center">Estado</th>
+              <th className="px-1.5 py-4 xl:px-3 text-right">Acciones</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border rounded-2xl border border-border bg-card">
@@ -580,15 +622,16 @@ export default function ExpensesSection({
             ) : (
               filteredVisibleExpenses.map((exp) => {
                 const topic = topics.find((t) => t.id === exp.topicId);
-                const isEfectivo = exp.paymentMethod === 'EFECTIVO';
-                const isCredito = exp.paymentMethod === 'CREDITO';
+                const isCardPurchase =
+                  exp.paymentMethod === 'CREDITO' &&
+                  exp.topicId !== 'topic_1787580821277';
                 return (
                   <tr
                     key={exp.id}
                     className="hover:bg-muted/30 transition-all"
                     id={`expense_row_${exp.id}`}
                   >
-                    <td className="p-4 whitespace-nowrap">
+                    <td className="px-1.5 py-4 xl:px-3">
                       <div className="flex items-center gap-2">
                         <div
                           className={`p-1.5 rounded bg-muted text-muted-foreground/80`}
@@ -604,115 +647,71 @@ export default function ExpensesSection({
                         </span>
                       </div>
                     </td>
-                    <td className="p-4 font-light text-muted-foreground">
+                    <td className="px-1.5 py-4 xl:px-3 font-light text-muted-foreground">
                       {exp.description}
                     </td>
-                    <td className="p-4 whitespace-nowrap">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          isEfectivo
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/10'
-                            : isCredito
-                              ? 'bg-amber-500/10 text-amber-400 border border-amber-500/10'
-                              : 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/10'
-                        }`}
-                      >
-                        {exp.paymentMethod === 'EFECTIVO'
-                          ? '💰 Efectivo'
-                          : exp.paymentMethod === 'CREDITO'
-                            ? '💳 Crédito'
-                            : '🪪 Débito'}
-                      </span>
+                    <td className="px-1.5 py-4 xl:px-3 text-center">
+                      <IconChip
+                        {...PAYMENT_CHIP[exp.paymentMethod ?? 'DEBITO']}
+                      />
                     </td>
-                    <td className="p-4 text-muted-foreground/80 font-mono whitespace-nowrap">
-                      {exp.date}
+                    <td className="px-1.5 py-4 xl:px-3 text-muted-foreground/80 font-mono">
+                      {formatDay(exp.date)}
                     </td>
-                    <td className="p-4 font-mono font-bold text-muted-foreground">
+                    <td className="px-1.5 py-4 xl:px-3 font-mono font-bold text-muted-foreground">
                       {formatCurrency(exp.amount)}
                     </td>
-                    <td className="p-4 whitespace-nowrap">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest font-mono flex items-center gap-1 w-max ${
-                          exp.source === 'INGRESOS'
-                            ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/20'
-                            : 'bg-pink-500/10 text-pink-300 border border-pink-500/20'
-                        }`}
-                      >
-                        {exp.source === 'INGRESOS' ? (
-                          <>
-                            <TrendingUp className="h-2.5 w-2.5" />
-                            Ingresos
-                          </>
-                        ) : (
-                          <>
-                            <PiggyBank className="h-2.5 w-2.5" />
-                            Ahorros
-                          </>
-                        )}
-                      </span>
+                    <td className="px-1.5 py-4 xl:px-3 text-center">
+                      <IconChip
+                        {...SOURCE_CHIP[
+                          exp.source === 'INGRESOS' ? 'INGRESOS' : 'AHORROS'
+                        ]}
+                      />
                     </td>
-                    <td className="p-4 whitespace-nowrap">
-                      <div className="flex flex-col items-start gap-1.5">
-                        <button
-                          onClick={() => handleToggleConfirmExpense(exp.id)}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-all ${
-                            exp.confirmed
-                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                              : 'bg-muted text-muted-foreground/80 border border-border/40'
-                          }`}
-                        >
-                          {exp.confirmed ? (
-                            <>
-                              <CheckCircle className="h-3 w-3" />
-                              {isCredito &&
-                              exp.topicId !== 'topic_1787580821277'
+                    <td className="px-1.5 py-4 xl:px-3">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <IconChip
+                          icon={exp.confirmed ? CheckCircle : Clock}
+                          tone={exp.confirmed ? 'green' : 'neutral'}
+                          label={
+                            !exp.confirmed
+                              ? 'Por confirmar'
+                              : isCardPurchase
                                 ? 'Confirmado'
-                                : 'Confirmado (Pagado)'}
-                            </>
-                          ) : (
-                            <>
-                              <Clock className="h-3 w-3" />
-                              Por Confirmar
-                            </>
-                          )}
-                        </button>
-                        {isCredito &&
-                          exp.confirmed &&
-                          exp.topicId !== 'topic_1787580821277' && (
-                            <button
-                              type="button"
-                              onClick={() => onToggleCreditPaid?.(exp.id)}
-                              title={
-                                exp.creditPaid
-                                  ? 'Marcar compra TC como sin cruzar'
-                                  : 'Marcar compra TC como cruzada'
-                              }
-                              className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all ${
-                                onToggleCreditPaid
-                                  ? 'cursor-pointer'
-                                  : 'cursor-default'
-                              } ${
-                                exp.creditPaid
-                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20'
-                                  : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
-                              }`}
-                            >
-                              {exp.creditPaid ? (
-                                <>
-                                  <CheckCircle className="h-2.5 w-2.5" />
-                                  Cruzada TC
-                                </>
-                              ) : (
-                                <>
-                                  <Clock className="h-2.5 w-2.5" />
-                                  Sin cruzar TC
-                                </>
-                              )}
-                            </button>
-                          )}
+                                : 'Confirmado (pagado)'
+                          }
+                          detail={
+                            exp.confirmed
+                              ? 'Ya cuenta en tus totales. Clic para dejarlo por confirmar.'
+                              : 'Aún no cuenta en tus totales. Clic para confirmarlo.'
+                          }
+                          onClick={() => handleToggleConfirmExpense(exp.id)}
+                        />
+                        {isCardPurchase && exp.confirmed && (
+                          <IconChip
+                            icon={exp.creditPaid ? Link2 : Unlink}
+                            tone={exp.creditPaid ? 'green' : 'amber'}
+                            label={exp.creditPaid ? 'Cruzada TC' : 'Sin cruzar TC'}
+                            detail={
+                              (exp.creditPaid
+                                ? 'Esta compra ya se pagó con un abono a la tarjeta.'
+                                : 'Esta compra sigue pendiente de pago en la tarjeta.') +
+                              (onToggleCreditPaid
+                                ? exp.creditPaid
+                                  ? ' Clic para marcarla sin cruzar.'
+                                  : ' Clic para marcarla como cruzada.'
+                                : '')
+                            }
+                            onClick={
+                              onToggleCreditPaid
+                                ? () => onToggleCreditPaid(exp.id)
+                                : undefined
+                            }
+                          />
+                        )}
                       </div>
                     </td>
-                    <td className="p-4 text-right whitespace-nowrap">
+                    <td className="px-1.5 py-4 xl:px-3 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => handleOpenEdit(exp)}
@@ -739,7 +738,7 @@ export default function ExpensesSection({
       </div>
 
       {/* MOBILE LIST CARDS */}
-      <div className="block md:hidden space-y-2">
+      <div className="block lg:hidden space-y-2">
         {filteredVisibleExpenses.length === 0 ? (
           <div className="p-8 text-center text-muted-foreground/80 italic border border-border/40 rounded-xl bg-card/40">
             {selectedCategoryTopic || selectedDate ? (
@@ -852,7 +851,7 @@ export default function ExpensesSection({
 
       {/* MOBILE DETAIL MODAL */}
       {selectedExpenseDetail && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 md:hidden animate-in fade-in">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-4 z-50 lg:hidden animate-in fade-in">
           <div className="bg-popover rounded-3xl sm:rounded-2xl w-full max-w-md border border-border/40 overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-0 sm:zoom-in-95">
             <div className="p-6">
               <div className="flex justify-between items-start mb-6">
