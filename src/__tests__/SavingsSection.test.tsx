@@ -180,6 +180,16 @@ describe('SavingsSection', () => {
     });
   });
 
+  it('never reads an unreadable real balance as zero', () => {
+    const h = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Cuadrar' }));
+    type('Saldo real', 'abc');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Se registrará');
+    save();
+    expect(screen.getByRole('alert')).toHaveTextContent('monto válido');
+    expect(h.onAddSavingsMovement).not.toHaveBeenCalled();
+  });
+
   it('creates a CDT only when it says when it matures', () => {
     const h = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo bolsillo' }));

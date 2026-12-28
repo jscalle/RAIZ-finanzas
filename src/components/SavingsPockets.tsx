@@ -19,6 +19,7 @@ import {
   PocketBalance,
   SavingsSummary,
   localToday,
+  parseMoney,
   reconcileAmount,
 } from '../lib/savingsPockets';
 
@@ -131,16 +132,15 @@ function MovementForm({
 
   const pocket = pockets.find((p) => p.id === pocketId) ?? pockets[0];
   const isAdjustment = type === 'ADJUSTMENT';
-  const typed = amount.trim() !== '';
+  const value = parseMoney(amount);
   const difference = reconcileAmount(
     pocket.balance,
-    parseFormattedNumber(amount)
+    value ?? pocket.balance
   );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const value = parseFormattedNumber(amount);
-    if (!typed || value < 0 || (!isAdjustment && value === 0)) {
+    if (value === null || (!isAdjustment && value === 0)) {
       setError('Escribe un monto válido.');
       return;
     }
@@ -275,7 +275,7 @@ function MovementForm({
           />
         </div>
       </div>
-      {isAdjustment && typed && difference !== 0 && (
+      {isAdjustment && difference !== 0 && (
         <p className="text-sm text-muted-foreground">
           Se registrará un ajuste de{' '}
           <strong className="text-foreground">

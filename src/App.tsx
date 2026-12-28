@@ -112,7 +112,9 @@ const decrementMonth = (monthString: string) => {
 import { calculateFinancials } from './lib/mathEngine';
 import {
   DEFAULT_POCKET_ID,
+  SavingsInput,
   isSavingsFundedExpense,
+  overdrawsPocket,
   summarizeSavings,
 } from './lib/savingsPockets';
 
@@ -1415,6 +1417,25 @@ export default function App() {
     startingSavings,
   });
 
+  // Blocks a deletion or edit that would leave a pocket below zero, and says why.
+  const blockedByPockets = (change: Partial<SavingsInput>): boolean => {
+    const current = {
+      pockets: savingsPockets,
+      movements: savingsMovements,
+      contributions,
+      expenses,
+      goals,
+      startingSavings,
+    };
+    if (!overdrawsPocket(current, change)) return false;
+    setToast({
+      message:
+        'No se guardó el cambio: un bolsillo quedaría con saldo negativo. Elimina primero los movimientos que usaron esa plata.',
+      type: 'warning',
+    });
+    return true;
+  };
+
   // What is left over from earlier months: everything earned minus everything spent up to the
   // end of the previous month, so it counts as available in the month being viewed.
   const carryOver = (() => {
@@ -2186,6 +2207,12 @@ export default function App() {
 
   const handleDeleteGoal = (id: string) => {
     if (
+      blockedByPockets({
+        contributions: contributions.filter((c) => c.goalId !== id),
+      })
+    )
+      return;
+    if (
       window.confirm(
         '¿Seguro que deseas eliminar esta meta de ahorro? Los depósitos de esta meta se desvincularán.'
       )
@@ -2256,6 +2283,14 @@ export default function App() {
   ) => {
     const oldContrib = contributions.find((c) => c.id === id);
     if (!oldContrib) return;
+    if (
+      blockedByPockets({
+        contributions: contributions.map((c) =>
+          c.id === id ? { ...c, amount } : c
+        ),
+      })
+    )
+      return;
 
     const diff = amount - oldContrib.amount;
 
@@ -2316,6 +2351,12 @@ export default function App() {
   const handleDeleteContribution = (id: string) => {
     const contrib = contributions.find((c) => c.id === id);
     if (!contrib) return;
+    if (
+      blockedByPockets({
+        contributions: contributions.filter((c) => c.id !== id),
+      })
+    )
+      return;
 
     // 1. Reduce goal saved balance
     const targetGoal = goals.find((g) => g.id === contrib.goalId);
@@ -2374,6 +2415,12 @@ export default function App() {
   };
 
   const handleDeleteSavingsMovement = (id: string) => {
+    if (
+      blockedByPockets({
+        movements: savingsMovements.filter((m) => m.id !== id),
+      })
+    )
+      return;
     deleteRecord('savings_movements', id, setSavingsMovements);
   };
 

@@ -9,6 +9,8 @@ import {
 import {
   DEFAULT_POCKET_ID,
   goalSavedAmount,
+  overdrawsPocket,
+  parseMoney,
   reconcileAmount,
   summarizeSavings,
 } from './savingsPockets';
@@ -185,6 +187,78 @@ describe('goalSavedAmount', () => {
     });
     expect(goalSavedAmount(goal, s)).toBe(500);
     expect(goalSavedAmount(other, s)).toBe(70);
+  });
+});
+
+describe('goalSavedAmount with a dedicated pocket', () => {
+  it('drops after a withdrawal when "Fondo" holds no deposits', () => {
+    const s = summarizeSavings({
+      ...base,
+      pockets: [cdt],
+      contributions: [deposit(500, { pocketId: 'p_cdt' })],
+      movements: [
+        move({ type: 'WITHDRAWAL', amount: 200, fromPocketId: 'p_cdt' }),
+      ],
+    });
+    expect(goalSavedAmount(goal, s)).toBe(300);
+  });
+
+  it('ignores a "Fondo" mix that has none of its deposits', () => {
+    const others = ['g2', 'g3'].map((id) => ({ ...goal, id }));
+    const s = summarizeSavings({
+      ...base,
+      goals: [goal, ...others],
+      pockets: [cdt],
+      contributions: [
+        deposit(500, { pocketId: 'p_cdt' }),
+        deposit(10, { goalId: 'g2' }),
+        deposit(20, { goalId: 'g3' }),
+      ],
+      movements: [
+        move({ type: 'WITHDRAWAL', amount: 200, fromPocketId: 'p_cdt' }),
+      ],
+    });
+    expect(goalSavedAmount(goal, s)).toBe(300);
+  });
+});
+
+describe('overdrawsPocket', () => {
+  const input = {
+    ...base,
+    pockets: [cdt],
+    contributions: [deposit(500)],
+    movements: [
+      move({ amount: 300, fromPocketId: DEFAULT_POCKET_ID, toPocketId: 'p_cdt' }),
+    ],
+  };
+
+  it('detects a change that leaves a pocket below zero', () => {
+    expect(overdrawsPocket(input, { contributions: [] })).toBe(true);
+    expect(overdrawsPocket(input, { contributions: [deposit(300)] })).toBe(
+      false
+    );
+    expect(overdrawsPocket(input, { movements: [] })).toBe(false);
+  });
+
+  it('does not restrict savings without pocket movements', () => {
+    const plain = { ...input, movements: [] };
+    expect(overdrawsPocket(plain, { contributions: [] })).toBe(false);
+  });
+});
+
+describe('parseMoney', () => {
+  it('reads the usual ways of writing pesos', () => {
+    expect(
+      ['0', '51.000', '$2.000.000', 'COP 900000', '2,000,000', '1.500,50'].map(
+        parseMoney
+      )
+    ).toEqual([0, 51000, 2000000, 900000, 2000000, 1500.5]);
+  });
+
+  it('returns null instead of zero for anything else', () => {
+    expect(['', 'abc', '-', '-500', '12x', '1.50.0'].map(parseMoney)).toEqual(
+      Array(6).fill(null)
+    );
   });
 });
 

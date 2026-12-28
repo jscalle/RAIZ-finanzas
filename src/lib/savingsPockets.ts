@@ -24,6 +24,8 @@ export interface SavingsSummary {
   available: number;
   locked: number;
   maturingSoon: PocketBalance[];
+  /** Goals whose deposits share the default pocket with other goals. */
+  mixedGoalIds: string[];
 }
 
 export interface SavingsInput {
@@ -118,8 +120,11 @@ export function summarizeSavings({
   const sum = (rows: PocketBalance[]) =>
     rows.reduce((acc, p) => acc + p.balance, 0);
 
+  const defaultPocketGoal = withBalance[0].goalId;
+
   return {
     pockets: withBalance,
+    mixedGoalIds: defaultPocketGoal ? [] : [...defaultGoals],
     total: sum(withBalance),
     available: sum(withBalance.filter((p) => p.kind === 'LIQUID')),
     locked: sum(withBalance.filter((p) => p.kind === 'CDT')),
@@ -140,15 +145,41 @@ export function goalSavedAmount(
   goal: SavingGoal,
   summary: SavingsSummary
 ): number {
-  const fondo = summary.pockets.find((p) => p.id === DEFAULT_POCKET_ID);
   const linked = summary.pockets.filter((p) => p.goalId === goal.id);
-  if (linked.length === 0 || (!fondo?.goalId && goal.currentAmount > 0)) {
+  if (linked.length === 0 || summary.mixedGoalIds.includes(goal.id)) {
     return goal.currentAmount;
   }
   return Math.max(
     0,
     linked.reduce((acc, p) => acc + p.balance, 0)
   );
+}
+
+/**
+ * Whether changing the stored records would leave a pocket below zero, or further below.
+ * Savings without pocket movements keep working as they did before pockets.
+ */
+export function overdrawsPocket(
+  input: SavingsInput,
+  change: Partial<SavingsInput>
+): boolean {
+  if (input.movements.length === 0) return false;
+  const before = new Map(
+    summarizeSavings(input).pockets.map((p) => [p.id, p.balance])
+  );
+  return summarizeSavings({ ...input, ...change }).pockets.some(
+    (p) => p.balance < 0 && p.balance < (before.get(p.id) ?? 0)
+  );
+}
+
+/** Reads a typed amount in pesos; null when it is not a clear, positive amount. */
+export function parseMoney(text: string): number | null {
+  const t = text.replace(/cop|[$\s]/gi, '');
+  if (/^\d{1,3}(,\d{3})+$/.test(t)) return Number(t.replace(/,/g, ''));
+  if (/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(t)) {
+    return Number(t.replace(/\./g, '').replace(',', '.'));
+  }
+  return null;
 }
 
 /** Signed adjustment that takes a pocket from its app balance to the real one. */
