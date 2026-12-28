@@ -1,10 +1,20 @@
 import React, { useState } from 'react';
-import { Circle, Plus, SlidersHorizontal, Wallet } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
+  PiggyBank,
+  Plus,
+  SlidersHorizontal,
+  Wallet,
+} from 'lucide-react';
 import { BalanceAnchor, Expense, SavingGoal, Topic } from '../types';
 import { ICON_REGISTRY } from './iconRegistry';
 import CategoryBudget from './CategoryBudget';
+import { DayGroups, formatDay } from './DayGroups';
 import { InfoTip } from './InfoTip';
 import { parseFormattedNumber } from '../lib/mathEngine';
+import type { SavingsSummary } from '../lib/savingsPockets';
 
 interface DashboardSectionProps {
   expenses: Expense[];
@@ -19,8 +29,10 @@ interface DashboardSectionProps {
     color: string,
     monthlyLimit?: number
   ) => void;
-  startingSavings: number;
-  totalContributions: number;
+  /** Savings as they stand today, by pocket. */
+  savings: SavingsSummary;
+  onNewMovement?: () => void;
+  onOpenSavings?: () => void;
   formatCurrency: (amount: number, forceNoDecimals?: boolean) => string;
   privacyMode: 'real' | 'masked' | 'scaled';
   setPrivacyMode: (mode: 'real' | 'masked' | 'scaled') => void;
@@ -35,7 +47,9 @@ interface DashboardSectionProps {
   carryOver?: number;
   cashPool: number;
   balanceAnchor?: BalanceAnchor | null;
-  onUpdateBalanceAnchor?: (anchor: BalanceAnchor | null) => void | Promise<void>;
+  onUpdateBalanceAnchor?: (
+    anchor: BalanceAnchor | null
+  ) => void | Promise<void>;
   totals: { ingreso: number; gasto: number; ahorro: number };
   recentTransactions: {
     id: string;
@@ -43,6 +57,7 @@ interface DashboardSectionProps {
     topicId: string;
     description: string;
     amount: number;
+    date?: string;
   }[];
   onToggleCreditPaid?: (id: string) => void;
 }
@@ -52,8 +67,9 @@ export default function DashboardSection({
   allExpenses,
   topics,
   onEditTopic,
-  startingSavings,
-  totalContributions,
+  savings,
+  onNewMovement,
+  onOpenSavings,
   formatCurrency,
   activeMonth,
   liquidBalance,
@@ -68,28 +84,6 @@ export default function DashboardSection({
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [anchorInput, setAnchorInput] = useState('');
   const [anchorDateInput, setAnchorDateInput] = useState('');
-  const expensesFromSavings = (
-    allExpenses && allExpenses.length > 0 ? allExpenses : expenses
-  )
-    .filter((e) => e.confirmed && e.source === 'AHORROS')
-    .reduce((sum, e) => sum + e.amount, 0);
-  const fallbackSavingsFromExpenses = (
-    allExpenses && allExpenses.length > 0 ? allExpenses : expenses
-  )
-    .filter(
-      (e) =>
-        e.confirmed &&
-        (e.topicId === 'topic_ahorros' ||
-          String(e.id || '').startsWith('exp_from_contrib_'))
-    )
-    .reduce((sum, e) => sum + e.amount, 0);
-  const effectiveContributions =
-    totalContributions > 0 ? totalContributions : fallbackSavingsFromExpenses;
-  const totalSavingsPool = Math.max(
-    0,
-    startingSavings + effectiveContributions - expensesFromSavings
-  );
-  const maxFlow = Math.max(totals.ingreso, totals.gasto, totals.ahorro, 1);
   const savingsRate =
     totals.ingreso > 0 ? Math.round((totals.ahorro / totals.ingreso) * 100) : 0;
 
@@ -195,8 +189,8 @@ export default function DashboardSection({
     : '';
   const isAnchorActiveInView = Boolean(
     balanceAnchor &&
-      balanceAnchor.effectiveDate &&
-      (activeMonth === 'all' || activeMonth >= anchorMonth)
+    balanceAnchor.effectiveDate &&
+    (activeMonth === 'all' || activeMonth >= anchorMonth)
   );
   const positiveCash = Math.max(0, cashPool);
   const digitalLiquidBalance = Math.max(
@@ -205,7 +199,11 @@ export default function DashboardSection({
   );
   // Used inside Topes del mes to inform planning without overwriting liquid cash:
   const projectedBudgetMargin =
-    totals.ingreso - totals.ahorro - totalBudgetLimit - overBudgetTotal - unbudgetedSpendMonth;
+    totals.ingreso -
+    totals.ahorro -
+    totalBudgetLimit -
+    overBudgetTotal -
+    unbudgetedSpendMonth;
 
   const openCalibration = () => {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
@@ -241,252 +239,262 @@ export default function DashboardSection({
     0
   );
 
-  // Helper mappings
-  const flowToken = {
-    ingreso: {
-      bg: 'bg-income',
-      text: 'text-income',
-      bar: 'bg-income',
-      soft: 'bg-income-muted',
-    },
-    gasto: {
-      bg: 'bg-expense',
-      text: 'text-expense',
-      bar: 'bg-expense',
-      soft: 'bg-expense-muted',
-    },
-    ahorro: {
-      bg: 'bg-savings',
-      text: 'text-savings',
-      bar: 'bg-savings',
-      soft: 'bg-savings-muted',
-    },
+  const flowStyle = {
+    ingreso: 'bg-income-muted text-income',
+    gasto: 'bg-expense-muted text-expense',
+    ahorro: 'bg-savings-muted text-savings',
   };
-
-  const flowMeta = {
-    ingreso: { label: 'Ingreso', icon: 'TrendingUp' },
-    gasto: { label: 'Gasto', icon: 'TrendingDown' },
-    ahorro: { label: 'Ahorro', icon: 'PiggyBank' },
-  };
+  const monthFlows = [
+    { label: 'Gastos', value: totals.gasto, icon: ArrowUp, flow: 'gasto' },
+    {
+      label: 'Ingresos',
+      value: totals.ingreso,
+      icon: ArrowDown,
+      flow: 'ingreso',
+    },
+    { label: 'Ahorros', value: totals.ahorro, icon: PiggyBank, flow: 'ahorro' },
+  ] as const;
+  const nextMaturity = savings.pockets
+    .filter((p) => p.kind === 'CDT' && p.balance > 0 && p.maturityDate)
+    .map((p) => p.maturityDate!)
+    .sort()[0];
 
   return (
     <div className="space-y-8" id="dashboard_panel">
-      {/* Privacy and Control Panel */}
-      <div className="bg-card border border-border rounded-2xl p-5 space-y-4 hidden">
-        {/* Hiding old settings bar logic since it might be requested, keeping it as placeholder */}
-      </div>
-
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">
-            Dashboard del mes
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-bold tracking-tight md:text-4xl">
-            Tu panorama financiero
-          </h1>
-        </div>
-        <button className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90">
-          <Plus className="size-4" />
-          Nuevo movimiento
-        </button>
-      </header>
+      <h1 className="sr-only">Tu panorama financiero</h1>
 
       {/* Balance hero */}
-      <section className="rounded-3xl border border-border bg-card p-6 md:p-8">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-emerald-400">
-                Disponible real para gastar
-              </p>
-              <InfoTip
-                label="Más información sobre el disponible real para gastar"
-                title="Disponible real para gastar"
-              >
-                <p>
-                  Es el dinero líquido real que tienes disponible hoy en cuentas
-                  y efectivo, separado de tus topes planeados del mes.
-                </p>
-                <p className="mt-2">
-                  {isAnchorActiveInView && balanceAnchor ? (
-                    <>
-                      Cálculo: Saldo calibrado ({formatCurrency(balanceAnchor.amount)}{' '}
-                      al {balanceAnchor.effectiveDate}) + Ingresos confirmados
-                      posteriores − Gastos Débito/Efectivo, pagos a TC y ahorros
-                      posteriores. Las compras con TC sin pagar no restan aquí.
-                    </>
-                  ) : (
-                    <>
-                      Cálculo:{' '}
-                      {carryOver > 0
-                        ? `Saldo del mes anterior (${formatCurrency(carryOver)}) + `
-                        : ''}
-                      Ingresos ({formatCurrency(totals.ingreso)}) − Ahorro mes (
-                      {formatCurrency(totals.ahorro)}) − Débito/Efectivo (
-                      {formatCurrency(debitAndCashMonth)})
-                      {tcPaymentsMonth > 0
-                        ? ` − Pagos a TC (${formatCurrency(tcPaymentsMonth)})`
-                        : ''}
-                      . Las compras con TC no restan aquí hasta que las pagues.
-                    </>
-                  )}
-                </p>
-              </InfoTip>
-              {onUpdateBalanceAnchor && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    isCalibrating ? setIsCalibrating(false) : openCalibration()
-                  }
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
-                >
-                  <SlidersHorizontal className="size-3" />
-                  Calibrar saldo
-                </button>
-              )}
-            </div>
-            <p className="mt-1 font-display text-5xl font-bold tracking-tight text-foreground">
-              {formatCurrency(disponibleRealParaGastar)}
+      <section className="flex flex-col items-center gap-5 text-center">
+        <div className="flex w-full flex-col items-center">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <p className="text-sm font-medium text-muted-foreground">
+              Disponible real para gastar
             </p>
-            {isAnchorActiveInView && balanceAnchor ? (
-              <p className="mt-1 text-xs font-medium text-muted-foreground">
-                {`Calibrado al ${balanceAnchor.effectiveDate} · Cuentas: ${formatCurrency(digitalLiquidBalance)} · Efectivo: ${formatCurrency(positiveCash)}`}
+            <InfoTip
+              label="Más información sobre el disponible real para gastar"
+              title="Disponible real para gastar"
+            >
+              <p>
+                Es el dinero líquido real que tienes disponible hoy en cuentas y
+                efectivo, separado de tus topes planeados del mes.
               </p>
-            ) : carryOver > 0 ? (
-              <p className="mt-1 text-xs font-medium text-muted-foreground">
-                {`Incluye ${formatCurrency(carryOver)} del mes anterior`}
+              <p className="mt-2">
+                {isAnchorActiveInView && balanceAnchor ? (
+                  <>
+                    Cálculo: Saldo calibrado (
+                    {formatCurrency(balanceAnchor.amount)} al{' '}
+                    {balanceAnchor.effectiveDate}) + Ingresos confirmados
+                    posteriores − Gastos Débito/Efectivo, pagos a TC y ahorros
+                    posteriores. Las compras con TC sin pagar no restan aquí.
+                  </>
+                ) : (
+                  <>
+                    Cálculo:{' '}
+                    {carryOver > 0
+                      ? `Saldo del mes anterior (${formatCurrency(carryOver)}) + `
+                      : ''}
+                    Ingresos ({formatCurrency(totals.ingreso)}) − Ahorro mes (
+                    {formatCurrency(totals.ahorro)}) − Débito/Efectivo (
+                    {formatCurrency(debitAndCashMonth)})
+                    {tcPaymentsMonth > 0
+                      ? ` − Pagos a TC (${formatCurrency(tcPaymentsMonth)})`
+                      : ''}
+                    . Las compras con TC no restan aquí hasta que las pagues.
+                  </>
+                )}
               </p>
-            ) : null}
-            {isCalibrating && onUpdateBalanceAnchor && (
-              <form
-                onSubmit={handleSaveCalibration}
-                className="mt-3 rounded-2xl border border-border bg-background/80 p-3.5 space-y-2.5 max-w-md"
+            </InfoTip>
+            {onUpdateBalanceAnchor && (
+              <button
+                type="button"
+                onClick={() =>
+                  isCalibrating ? setIsCalibrating(false) : openCalibration()
+                }
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
               >
-                <p className="text-xs font-semibold text-foreground">
-                  Ajustar saldo real disponible
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Define cuánto dinero líquido real tienes al cierre de una fecha
-                  de corte. Todo lo que registres después en débito, pagos TC o
-                  ingresos ajustará este valor automáticamente.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-medium text-muted-foreground mb-1">
-                      Saldo real (COP)
-                    </label>
-                    <input
-                      type="text"
-                      value={anchorInput}
-                      onChange={(e) => setAnchorInput(e.target.value)}
-                      placeholder="302000"
-                      className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-medium text-muted-foreground mb-1">
-                      Al cierre del día
-                    </label>
-                    <input
-                      type="date"
-                      value={anchorDateInput}
-                      onChange={(e) => setAnchorDateInput(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"
-                  >
-                    Guardar saldo real
-                  </button>
-                  {balanceAnchor && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await onUpdateBalanceAnchor(null);
-                        setIsCalibrating(false);
-                      }}
-                      className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      Quitar calibración
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setIsCalibrating(false)}
-                    className="ml-auto text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </form>
+                <SlidersHorizontal className="size-3" />
+                Calibrar saldo
+              </button>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
-              Ahorro en metas:{' '}
-              <span className="font-mono font-semibold text-savings">
-                {formatCurrency(totalSavingsPool)}
-              </span>{' '}
-              · Tasa de ahorro:{' '}
-              <span className="font-semibold text-savings">{savingsRate}%</span>
-            </p>
           </div>
-
-          <div className="flex min-w-56 flex-1 flex-col gap-3">
-            {(['ingreso', 'gasto', 'ahorro'] as const).map((f) => (
-              <div key={f}>
-                <div className="mb-1 flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span
-                      className={`size-2.5 rounded-full ${flowToken[f].bg}`}
-                    />
-                    {flowMeta[f].label}s
-                  </span>
-                  <span className="font-mono text-foreground">
-                    {formatCurrency(totals[f])}
-                  </span>
+          <p className="mt-2 text-5xl font-extrabold tracking-tight text-foreground md:text-7xl">
+            {formatCurrency(disponibleRealParaGastar)}
+          </p>
+          {isAnchorActiveInView && balanceAnchor ? (
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              {`Calibrado al ${balanceAnchor.effectiveDate} · Cuentas: ${formatCurrency(digitalLiquidBalance)} · Efectivo: ${formatCurrency(positiveCash)}`}
+            </p>
+          ) : carryOver > 0 ? (
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              {`Incluye ${formatCurrency(carryOver)} del mes anterior`}
+            </p>
+          ) : null}
+          {isCalibrating && onUpdateBalanceAnchor && (
+            <form
+              onSubmit={handleSaveCalibration}
+              className="mt-4 max-w-md space-y-2.5 rounded-3xl border border-border bg-popover p-5 text-left"
+            >
+              <p className="text-xs font-semibold text-foreground">
+                Ajustar saldo real disponible
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Define cuánto dinero líquido real tienes al cierre de una fecha
+                de corte. Todo lo que registres después en débito, pagos TC o
+                ingresos ajustará este valor automáticamente.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-medium text-muted-foreground mb-1">
+                    Saldo real (COP)
+                  </label>
+                  <input
+                    type="text"
+                    value={anchorInput}
+                    onChange={(e) => setAnchorInput(e.target.value)}
+                    placeholder="302000"
+                    className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground"
+                  />
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full ${flowToken[f].bar}`}
-                    style={{ width: `${(totals[f] / maxFlow) * 100}%` }}
+                <div>
+                  <label className="block text-[10px] font-medium text-muted-foreground mb-1">
+                    Al cierre del día
+                  </label>
+                  <input
+                    type="date"
+                    value={anchorDateInput}
+                    onChange={(e) => setAnchorDateInput(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
                   />
                 </div>
               </div>
-            ))}
-          </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                >
+                  Guardar saldo real
+                </button>
+                {balanceAnchor && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onUpdateBalanceAnchor(null);
+                      setIsCalibrating(false);
+                    }}
+                    className="rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Quitar calibración
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsCalibrating(false)}
+                  className="ml-auto text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
         </div>
+
+        <ul className="grid w-full max-w-2xl grid-cols-3 gap-2">
+          {monthFlows.map(({ label, value, icon: Icon, flow }) => (
+            <li
+              key={flow}
+              className="flex min-w-0 flex-col items-center gap-1 rounded-3xl border border-border bg-card px-2 py-3"
+            >
+              <span
+                className={`flex size-8 items-center justify-center rounded-full ${flowStyle[flow]}`}
+              >
+                <Icon className="size-4" />
+              </span>
+              <span className="text-xs text-muted-foreground">{label}</span>
+              <span className="text-sm font-bold text-foreground md:text-lg">
+                {formatCurrency(value)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          Tasa de ahorro del mes:{' '}
+          <span className="font-semibold text-savings">{savingsRate}%</span>
+        </p>
+        {onNewMovement && (
+          <button
+            type="button"
+            onClick={onNewMovement}
+            className="flex min-h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <Plus className="size-5" />
+            Registrar gasto
+          </button>
+        )}
       </section>
 
-      {/* Flow cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {(['ingreso', 'gasto', 'ahorro'] as const).map((f) => {
-          const IconComp = ICON_REGISTRY[flowMeta[f].icon] || Circle;
-          return (
-            <div
-              key={f}
-              className="rounded-2xl border border-border bg-card p-5"
+      {savings.maturingSoon.map((p) => (
+        <p
+          key={p.id}
+          role="status"
+          className="flex items-center gap-3 rounded-3xl bg-expense-muted p-4 text-sm text-foreground"
+        >
+          <CalendarClock className="size-5 shrink-0 text-expense" />
+          <span>
+            <strong>{p.name}</strong> ({formatCurrency(p.balance)}):{' '}
+            {(p.daysToMaturity ?? 0) < 0
+              ? `venció el ${formatDay(p.maturityDate!)}. Decide si lo renuevas o lo retiras.`
+              : p.daysToMaturity === 0
+                ? 'vence hoy. Decide si lo renuevas o lo retiras.'
+                : `vence en ${p.daysToMaturity} ${p.daysToMaturity === 1 ? 'día' : 'días'} (${formatDay(p.maturityDate!)}).`}
+          </span>
+        </p>
+      ))}
+
+      {/* Savings: how much there is and how much can be used today */}
+      <section
+        aria-label="Tus ahorros"
+        className="rounded-3xl border border-border bg-card p-6"
+      >
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">Tus ahorros</h2>
+          {onOpenSavings && (
+            <button
+              type="button"
+              onClick={onOpenSavings}
+              className="min-h-10 cursor-pointer rounded-full bg-muted px-4 text-sm font-semibold text-foreground"
             >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`flex size-9 items-center justify-center rounded-xl ${flowToken[f].soft} ${flowToken[f].text}`}
-                >
-                  <IconComp className="size-4.5" />
-                </span>
-                <span className="text-sm font-medium text-muted-foreground">
-                  {flowMeta[f].label}s
-                </span>
-              </div>
-              <p
-                className={`mt-4 font-display text-2xl font-bold ${flowToken[f].text}`}
-              >
-                {formatCurrency(totals[f])}
-              </p>
+              Ver bolsillos
+            </button>
+          )}
+        </div>
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[
+            { label: 'Ahorro total', value: savings.total, note: '' },
+            {
+              label: 'Disponible',
+              value: savings.available,
+              note: 'Lo puedes usar hoy',
+            },
+            {
+              label: 'Guardado en CDT',
+              value: savings.locked,
+              note: nextMaturity ? `Vence el ${formatDay(nextMaturity)}` : '',
+            },
+          ].map(({ label, value, note }) => (
+            <div
+              key={label}
+              className="flex items-baseline justify-between gap-3 sm:block"
+            >
+              <dt className="text-sm text-muted-foreground">
+                {label}
+                {note && <span className="block text-xs">{note}</span>}
+              </dt>
+              <dd className="text-xl font-bold text-foreground sm:mt-1 sm:text-2xl">
+                {formatCurrency(value)}
+              </dd>
             </div>
-          );
-        })}
+          ))}
+        </dl>
       </section>
 
       {/* Limits vs real spending, and how it was paid */}
@@ -505,7 +513,7 @@ export default function DashboardSection({
               de los topes es tu reserva; lo que pasa de un tope es un exceso.
             </InfoTip>
           </div>
-          <h2 className="mt-1 font-display text-xl font-bold text-foreground">
+          <h2 className="mt-1 text-xl font-bold text-foreground">
             Reserva en Topes aún por Ejecutar:{' '}
             {formatCurrency(unspentWithinLimitsTotal)}
           </h2>
@@ -617,7 +625,7 @@ export default function DashboardSection({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
         {/* Budget by category */}
         <section className="min-w-0 lg:col-span-3">
-          <h2 className="mb-4 flex items-center gap-1.5 font-display text-lg font-bold">
+          <h2 className="mb-4 flex items-center gap-1.5 text-lg font-bold">
             Presupuesto por categoría
             <InfoTip
               label="Más información sobre el presupuesto por categoría"
@@ -641,22 +649,22 @@ export default function DashboardSection({
 
         {/* Recent */}
         <section className="min-w-0 lg:col-span-2">
-          <h2 className="mb-4 font-display text-lg font-bold">
-            Movimientos recientes
-          </h2>
-          <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
-            {recentTransactions.map((t) => {
+          <h2 className="mb-4 text-lg font-bold">Movimientos recientes</h2>
+          <DayGroups
+            items={recentTransactions}
+            getDate={(t) => t.date ?? ''}
+            renderItem={(t) => {
               const cat = topics.find((topic) => topic.id === t.topicId);
               const CatIcon = ICON_REGISTRY[cat?.icon || 'Wallet'] || Wallet;
               return (
-                <li key={t.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="flex items-center gap-3 py-3">
                   <span
-                    className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${flowToken[t.flow].soft} ${flowToken[t.flow].text}`}
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-full ${flowStyle[t.flow]}`}
                   >
-                    <CatIcon className="size-4" />
+                    <CatIcon className="size-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
+                    <p className="truncate text-sm font-semibold">
                       {cat?.name || 'Otro'}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
@@ -664,15 +672,19 @@ export default function DashboardSection({
                     </p>
                   </div>
                   <span
-                    className={`font-mono text-sm font-semibold ${flowToken[t.flow].text}`}
+                    className={`rounded-full px-3 py-1.5 text-sm font-bold ${
+                      t.flow === 'ingreso'
+                        ? 'bg-income-muted text-income'
+                        : 'bg-muted text-foreground'
+                    }`}
                   >
                     {t.flow === 'ingreso' ? '+' : '−'}
                     {formatCurrency(t.amount)}
                   </span>
-                </li>
+                </div>
               );
-            })}
-          </ul>
+            }}
+          />
         </section>
       </div>
     </div>

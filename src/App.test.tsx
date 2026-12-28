@@ -249,7 +249,7 @@ describe('App integration', () => {
         .filter(
           (b) =>
             b.className.includes('flex-col') &&
-            b.closest('[class*="fixed bottom-0"]')
+            b.closest('[data-testid="bottom-nav"]')
         );
     const dashboard = () => bottomButtons(/Dashboard/i)[0];
     const expenses = () => bottomButtons(/Gastos/i)[0];

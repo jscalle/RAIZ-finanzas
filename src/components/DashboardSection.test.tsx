@@ -2,7 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import DashboardSection from './DashboardSection';
-import { Expense, SavingGoal, Topic } from '../types';
+import { summarizeSavings } from '../lib/savingsPockets';
+import { Expense, SavingGoal, SavingsPocket, Topic } from '../types';
 
 const INFO_AVAILABLE = 'Más información sobre el disponible real para gastar';
 
@@ -34,6 +35,20 @@ const topics: Topic[] = [
   },
 ];
 
+const summarize = (
+  over: Partial<Parameters<typeof summarizeSavings>[0]> = {}
+) =>
+  summarizeSavings({
+    pockets: [],
+    movements: [],
+    contributions: [],
+    expenses: [],
+    goals: [],
+    startingSavings: 0,
+    today: '2030-11-20',
+    ...over,
+  });
+
 function buildProps(
   overrides: Partial<React.ComponentProps<typeof DashboardSection>> = {}
 ) {
@@ -41,8 +56,7 @@ function buildProps(
     expenses: [],
     goals: [] as SavingGoal[],
     topics,
-    startingSavings: 0,
-    totalContributions: 0,
+    savings: summarize(),
     formatCurrency,
     privacyMode: 'real',
     setPrivacyMode: vi.fn(),
@@ -265,6 +279,52 @@ describe('DashboardSection', () => {
     }
   });
 
+  describe('savings card', () => {
+    const cdt: SavingsPocket = {
+      id: 'p1',
+      name: 'CDT banco',
+      kind: 'CDT',
+      maturityDate: '2030-12-15',
+    };
+    const locked = {
+      pockets: [cdt],
+      startingSavings: 900,
+      movements: [
+        {
+          id: 'm1',
+          type: 'TRANSFER' as const,
+          amount: 700,
+          date: '2030-01-05',
+          reason: 'CDT',
+          fromPocketId: 'pocket_fondo',
+          toPocketId: 'p1',
+        },
+      ],
+    };
+
+    it('shows the total, what is available and what is locked until its date', () => {
+      render(
+        <DashboardSection
+          {...buildProps({ savings: summarize({ ...locked, today: '2030-06-01' }) })}
+        />
+      );
+      const card = screen.getByRole('region', { name: 'Tus ahorros' });
+      for (const text of ['$900', '$200', '$700', 'Vence el 15 dic 2030']) {
+        expect(within(card).getByText(text)).toBeInTheDocument();
+      }
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('warns 30 days before a CDT matures', () => {
+      render(
+        <DashboardSection {...buildProps({ savings: summarize(locked) })} />
+      );
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'CDT banco ($700): vence en 25 días (15 dic 2030).'
+      );
+    });
+  });
+
   it('should compute the savings rate as ahorro over ingreso', () => {
     render(
       <DashboardSection
@@ -281,7 +341,9 @@ describe('DashboardSection', () => {
         {...buildProps({ totals: { ingreso: 0, gasto: 0, ahorro: 500 } })}
       />
     );
-    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tasa de ahorro del mes/)
+    ).toHaveTextContent('0%');
   });
 
   it('shows only budgeted categories, counting confirmed spend against the limit', () => {

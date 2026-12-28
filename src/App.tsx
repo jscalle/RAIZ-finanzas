@@ -1403,7 +1403,6 @@ export default function App() {
     currentIncomesPool,
     liquidBalance,
     capitalDisponible,
-    totalContributions,
   } = calculateDerivedState();
 
   // Savings are shown as they stand today, whatever month is being viewed.
@@ -2598,7 +2597,7 @@ export default function App() {
     setToast,
   });
   return (
-    <div className="flex min-h-screen flex-col md:flex-row bg-background text-foreground font-sans selection:bg-primary/20 selection:text-primary pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
+    <div className="flex min-h-screen flex-col md:flex-row text-foreground font-sans selection:bg-primary/20 selection:text-primary pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
       {/* Error / warning notifications (e.g. refused or failed cloud writes) */}
       {toast && (toast.type === 'error' || toast.type === 'warning') && (
         <div
@@ -2818,7 +2817,7 @@ export default function App() {
       </aside>
 
       {/* MOBILE HEADER */}
-      <div className="md:hidden sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border px-4 py-3">
+      <div className="md:hidden sticky top-0 z-40 bg-background/70 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img
@@ -2866,7 +2865,7 @@ export default function App() {
       </div>
 
       {/* MOBILE BOTTOM NAVIGATION */}
-      <div className="fixed bottom-0 left-0 right-0 min-h-[76px] bg-card border-t border-border flex items-center justify-around z-40 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] shadow-[0_-10px_40px_rgba(0,0,0,0.15)] md:hidden">
+      <div data-testid="bottom-nav" className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] left-3 right-3 z-40 flex min-h-16 items-center justify-around rounded-full border border-border bg-popover/90 px-2 shadow-2xl backdrop-blur-xl md:hidden">
         {(
           [
             { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -2984,7 +2983,7 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed bottom-[calc(76px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-50 rounded-t-3xl border border-border bg-card p-6 shadow-2xl md:hidden"
+              className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-50 max-h-[75dvh] overflow-y-auto rounded-3xl border border-border bg-popover p-6 shadow-2xl md:hidden"
             >
               <div className="mx-auto mb-6 h-1.5 w-12 rounded-full bg-border" />
               <div className="grid gap-4">
@@ -3133,7 +3132,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-        <div className="max-w-5xl mx-auto px-4 py-6 md:px-8 md:py-10">
+        <div className="max-w-5xl mx-auto px-5 py-6 md:px-8 md:py-10">
           <PendingTransactionsBanner
             pendingTransactions={pendingTransactions}
             onApprove={handleApprovePendingTransaction}
@@ -3151,9 +3150,9 @@ export default function App() {
           />
 
           {/* MONTH NAVIGATOR */}
-          <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center bg-card border border-border rounded-full p-1 shadow-sm">
+          <div className="mb-8 flex flex-wrap items-center justify-center gap-3 md:justify-between">
+            <div className="contents md:flex md:items-center md:gap-2">
+              <div className="flex w-full items-center justify-between rounded-full border border-border bg-card p-1 md:w-auto">
                 <button
                   onClick={() => {
                     if (activeMonth !== 'all')
@@ -3164,7 +3163,7 @@ export default function App() {
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <span className="w-32 md:w-40 text-center text-sm font-semibold text-foreground capitalize">
+                <span className="whitespace-nowrap px-3 text-center text-sm font-semibold text-foreground first-letter:uppercase">
                   {getMonthLabel(activeMonth)}
                 </span>
                 <button
@@ -3253,8 +3252,9 @@ export default function App() {
                   goals={goals}
                   topics={topics}
                   onEditTopic={handleEditTopic}
-                  startingSavings={startingSavings}
-                  totalContributions={totalContributions}
+                  savings={savingsSummary}
+                  onNewMovement={() => setActiveTab('expenses')}
+                  onOpenSavings={() => setActiveTab('savings')}
                   formatCurrency={formatCurrency}
                   privacyMode={privacyMode}
                   setPrivacyMode={setPrivacyMode}

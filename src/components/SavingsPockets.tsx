@@ -11,6 +11,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { formatDay } from './DayGroups';
 import { SavingGoal, SavingsMovement, SavingsPocket } from '../types';
 import { parseFormattedNumber } from '../lib/mathEngine';
 import {
@@ -66,11 +67,12 @@ const fieldClass =
   'w-full rounded-xl border border-input bg-background/40 px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none';
 const labelClass = 'mb-1.5 block text-xs font-medium text-muted-foreground';
 
-export function maturityText(pocket: PocketBalance): string {
+function maturityText(pocket: PocketBalance): string {
   if (pocket.daysToMaturity === undefined) return '';
-  if (pocket.daysToMaturity < 0) return `Venció el ${pocket.maturityDate}`;
+  if (pocket.daysToMaturity < 0)
+    return `Venció el ${formatDay(pocket.maturityDate!)}`;
   if (pocket.daysToMaturity === 0) return 'Vence hoy';
-  return `Vence el ${pocket.maturityDate}`;
+  return `Vence el ${formatDay(pocket.maturityDate!)}`;
 }
 
 function Sheet({
@@ -198,7 +200,9 @@ function MovementForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <p className="text-sm text-muted-foreground">{MOVEMENT_COPY[type].hint}</p>
+      <p className="text-sm text-muted-foreground">
+        {MOVEMENT_COPY[type].hint}
+      </p>
       {error && (
         <p
           role="alert"
@@ -611,16 +615,16 @@ export function SavingsPockets({
                   <Icon className="size-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-foreground">
-                    {p.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <p className="font-semibold text-foreground">{p.name}</p>
+                    <p className="font-bold text-foreground">
+                      {formatCurrency(p.balance)}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {details.join(' · ') || 'Disponible en cualquier momento'}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-full bg-muted px-3 py-1.5 text-sm font-bold text-foreground">
-                  {formatCurrency(p.balance)}
-                </span>
                 <button
                   type="button"
                   onClick={() => setPocketForm({ pocket: p })}
@@ -661,17 +665,21 @@ export function SavingsPockets({
                     <Icon className="size-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-foreground">
-                      {m.reason}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {[route, m.date, m.person].filter(Boolean).join(' · ')}
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                      <p className="font-semibold text-foreground">
+                        {m.reason}
+                      </p>
+                      <p className="font-bold text-foreground">
+                        {sign}
+                        {formatCurrency(Math.abs(m.amount))}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {[route, formatDay(m.date), m.person]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
                   </div>
-                  <span className="shrink-0 text-sm font-bold text-foreground">
-                    {sign}
-                    {formatCurrency(Math.abs(m.amount))}
-                  </span>
                   <button
                     type="button"
                     onClick={() => {

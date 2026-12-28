@@ -24,7 +24,12 @@
   - Seguimiento de límites por categoría separado de tu liquidez real, excluyendo gastos financiados desde ahorros para no distorsionar tu presupuesto mensual.
   - **Filtro por categoría** en **Gastos** e **Ingresos** (desplegable + chips rápidos en escritorio y PWA) con conteo y subtotal confirmado del periodo activo.
 - 🏦 **Cruce Real entre Ingresos y Ahorros**:
-  - Permite definir si un gasto sale de **Ingresos** o **Ahorros** desde cualquier flujo (Gastos, Pendientes SMS, Asistente IA, Gmail y Telegram), actualizando automáticamente el **Fondo Total Disponible** y listando los gastos cubiertos con ahorros sin afectar tu caja corriente.
+  - Permite definir si un gasto sale de **Ingresos** o **Ahorros** desde cualquier flujo (Gastos, Pendientes SMS, Asistente IA, Gmail y Telegram), actualizando automáticamente el **Ahorro total** y listando los gastos cubiertos con ahorros sin afectar tu caja corriente.
+
+- 👛 **Bolsillos de Ahorro**:
+  - Una **meta** es para qué ahorras; un **bolsillo** es dónde está la plata (cuenta de ahorros o CDT). Los ahorros ya registrados quedan en el bolsillo inicial **Fondo**.
+  - Cuatro acciones con historial: **Depositar**, **Mover** (el total no cambia), **Retirar** (vuelve al saldo disponible, no es un gasto) y **Cuadrar** (registra la diferencia con el saldo real del banco).
+  - El Dashboard separa el ahorro **Disponible** de lo **Guardado en CDT** y avisa 30 días antes del vencimiento.
 - 💳 **Conciliación Inteligente de Tarjetas de Crédito (FIFO)**:
   - Distingue entre consumo real del mes y abonos a tarjetas, cruzando automáticamente las compras pendientes (`CREDITO`) en orden cronológico cuando registras un pago —y revirtiendo el cruce si editas o eliminas ese pago.
 - 📱 **Automatización Silenciosa de SMS Bancarios en iOS**:
