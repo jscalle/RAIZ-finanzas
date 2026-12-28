@@ -576,10 +576,10 @@ describe('App integration', () => {
 
     // Fill the required fields; topic/date/method carry sensible defaults.
     fireEvent.change(
-      screen.getByPlaceholderText('ej. Compra supermercado, Pago de luz...'),
+      screen.getByPlaceholderText('Descripción'),
       { target: { value: 'Prueba Gasto' } }
     );
-    fireEvent.change(screen.getByPlaceholderText('0.00'), {
+    fireEvent.change(screen.getByPlaceholderText('Valor'), {
       target: { value: '250' },
     });
 

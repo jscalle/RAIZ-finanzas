@@ -21,6 +21,8 @@ import { renderIcon } from './renderIcon';
 import { parseFormattedNumber } from '../lib/mathEngine';
 import { DayGroups } from './DayGroups';
 import { InfoTip } from './InfoTip';
+import { MovementDraft, MovementForm } from './MovementForm';
+import { localToday } from '../lib/savingsPockets';
 
 const renderReconciliationBadge = (status?: string, source?: string) => {
   if (status === 'VERIFIED') {
@@ -107,15 +109,8 @@ export default function IncomesSection({
   const [editingIncome, setEditingIncome] = useState<Income | null>(null);
   const [selectedIncomeDetail, setSelectedIncomeDetail] =
     useState<Income | null>(null);
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [topicId, setTopicId] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [confirmed, setConfirmed] = useState(true);
-  const [method, setMethod] = useState<'DIGITAL' | 'EFECTIVO'>('DIGITAL');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [rawSelectedDate, setSelectedDate] = useState<string>('');
-  const [incomeError, setIncomeError] = useState('');
 
   const selectedDate =
     rawSelectedDate &&
@@ -146,48 +141,21 @@ export default function IncomesSection({
   );
 
   // Income Submit
-  const handleIncomeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!description.trim()) {
-      setIncomeError('La descripción es requerida.');
-      return;
-    }
-    const val = parseFormattedNumber(amount);
-    if (isNaN(val) || val <= 0) {
-      setIncomeError('El monto debe ser un número mayor a cero.');
-      return;
-    }
-    if (!topicId) {
-      setIncomeError('Debes seleccionar un tópico.');
-      return;
-    }
-
-    try {
-      if (editingIncome) {
-        onEditIncome(
-          editingIncome.id,
-          description.trim(),
-          val,
-          topicId,
-          date,
-          confirmed,
-          method
-        );
-      } else {
-        onAddIncome(description.trim(), val, topicId, date, confirmed, method);
-      }
-
-      // Reset
-      setIsModalOpen(false);
-      setEditingIncome(null);
-      setDescription('');
-      setAmount('');
-      setIncomeError('');
-    } catch (err) {
-      setIncomeError(
-        (err instanceof Error && err.message) || 'Error al guardar el ingreso'
-      );
-    }
+  const handleIncomeSubmit = (draft: MovementDraft) => {
+    const { description, amount, topicId, date, confirmed } = draft;
+    const method = draft.method === 'EFECTIVO' ? 'EFECTIVO' : 'DIGITAL';
+    const values = [
+      description,
+      amount,
+      topicId,
+      date,
+      confirmed,
+      method,
+    ] as const;
+    if (editingIncome) onEditIncome(editingIncome.id, ...values);
+    else onAddIncome(...values);
+    setIsModalOpen(false);
+    setEditingIncome(null);
   };
 
   const handleDeleteIncome = (id: string) => {
@@ -221,26 +189,12 @@ export default function IncomesSection({
       return;
     }
     setEditingIncome(null);
-    setDescription('');
-    setAmount('');
-    setTopicId(incomeTopics[0].id);
-    setDate(new Date().toISOString().split('T')[0]);
-    setConfirmed(true);
-    setMethod('DIGITAL');
-    setIncomeError('');
     setIsModalOpen(true);
   };
 
   // Open Edit Income Modal
   const handleOpenEditIncome = (inc: Income) => {
     setEditingIncome(inc);
-    setDescription(inc.description);
-    setAmount(inc.amount.toString());
-    setTopicId(inc.topicId);
-    setDate(inc.date);
-    setConfirmed(inc.confirmed);
-    setMethod(inc.method || 'DIGITAL');
-    setIncomeError('');
     setIsModalOpen(true);
   };
 
@@ -1165,143 +1119,23 @@ export default function IncomesSection({
 
       {/* Income Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-background/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-popover rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-muted/30 shrink-0">
-              <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
-                <PlusCircle className="h-5 w-5 text-emerald-400" />
-                {editingIncome ? 'Editar Ingreso' : 'Registrar Ingreso'}
-              </h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 text-muted-foreground/80 hover:text-muted-foreground rounded-lg transition-colors"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleIncomeSubmit}
-              className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1"
-            >
-              {incomeError && (
-                <div className="p-3 bg-rose-500/10 text-rose-400 rounded-lg text-xs border border-rose-500/20 flex gap-2">
-                  <AlertCircle className="h-5 w-5 flex-shrink-0" />
-                  <span>{incomeError}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                  Descripción
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="ej. Pago de nómina Quincena 1..."
-                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Monto ($)
-                  </label>
-                  <input
-                    type="text"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Fecha
-                  </label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Vía / Formato
-                  </label>
-                  <select
-                    value={method}
-                    onChange={(e) =>
-                      setMethod(e.target.value as 'DIGITAL' | 'EFECTIVO')
-                    }
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 focus:bg-card text-xs bg-white/[0.03] text-foreground"
-                  >
-                    <option value="DIGITAL">Transferencia Digital</option>
-                    <option value="EFECTIVO">Efectivo Físico</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Tópico / Categoría
-                  </label>
-                  <select
-                    value={topicId}
-                    onChange={(e) => setTopicId(e.target.value)}
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 focus:bg-card text-xs bg-white/[0.03] text-foreground"
-                  >
-                    {incomeTopics.map((t) => (
-                      <option
-                        key={t.id}
-                        value={t.id}
-                        className="bg-popover text-muted-foreground"
-                      >
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 py-2">
-                <input
-                  type="checkbox"
-                  id="confirm_on_add"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="h-4 w-4 rounded bg-white/5 border-white/10 text-emerald-500 focus:ring-0 focus:ring-offset-0"
-                />
-                <label
-                  htmlFor="confirm_on_add"
-                  className="text-xs text-muted-foreground/80 font-medium cursor-pointer select-none"
-                >
-                  Marcar como ingreso confirmado (Ya recibido)
-                </label>
-              </div>
-
-              <div className="flex gap-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 px-4 py-2 text-xs font-semibold text-muted-foreground/80 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/10"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-2 text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors"
-                >
-                  {editingIncome ? 'Guardar Cambios' : 'Registrar Ingreso'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <MovementForm
+          title={editingIncome ? 'Editar Ingreso' : 'Registrar Ingreso'}
+          submitLabel={editingIncome ? 'Guardar Cambios' : 'Registrar Ingreso'}
+          topics={topics}
+          initial={{
+            type: 'INCOME',
+            description: editingIncome?.description ?? '',
+            amount: editingIncome?.amount ?? 0,
+            topicId: editingIncome?.topicId ?? incomeTopics[0].id,
+            date: editingIncome?.date ?? localToday(),
+            method: editingIncome?.method ?? 'DIGITAL',
+            source: 'INGRESOS',
+            confirmed: editingIncome?.confirmed ?? true,
+          }}
+          onSubmit={handleIncomeSubmit}
+          onClose={() => setIsModalOpen(false)}
+        />
       )}
 
       {/* ATM Withdrawal Modal */}

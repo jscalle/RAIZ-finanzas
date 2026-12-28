@@ -44,6 +44,7 @@ describe('EditPendingTransactionModal', () => {
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más' }));
     fireEvent.click(screen.getByRole('button', { name: /Ahorros/i }));
     fireEvent.click(screen.getByRole('button', { name: /Guardar e Ingresar/i }));
 

@@ -25,7 +25,9 @@ import {
 } from 'lucide-react';
 import { Expense, Topic } from '../types';
 import { renderIcon } from './renderIcon';
-import { parseFormattedNumber, expensesByCategory } from '../lib/mathEngine';
+import { expensesByCategory } from '../lib/mathEngine';
+import { localToday } from '../lib/savingsPockets';
+import { MovementDraft, MovementForm } from './MovementForm';
 import { DayGroups, formatDay } from './DayGroups';
 import { IconChip } from './IconChip';
 import { InfoTip } from './InfoTip';
@@ -139,15 +141,6 @@ export default function ExpensesSection({
   const [selectedExpenseDetail, setSelectedExpenseDetail] =
     useState<Expense | null>(null);
 
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [topicId, setTopicId] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [source, setSource] = useState<'INGRESOS' | 'AHORROS'>('INGRESOS');
-  const [confirmed, setConfirmed] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState<
-    'DEBITO' | 'CREDITO' | 'EFECTIVO'
-  >('DEBITO');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [rawSelectedDate, setSelectedDate] = useState<string>('');
   const [error, setError] = useState('');
@@ -164,60 +157,22 @@ export default function ExpensesSection({
     (t) => t.type === 'EXPENSE' || t.type === 'BOTH'
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!description.trim()) {
-      setError('La descripción es requerida.');
-      return;
-    }
-    const val = parseFormattedNumber(amount);
-    if (isNaN(val) || val <= 0) {
-      setError('El monto debe ser un número mayor a cero.');
-      return;
-    }
-    if (!topicId) {
-      setError('Debes seleccionar un tópico.');
-      return;
-    }
-
-    try {
-      if (editingExpense) {
-        onEditExpense(
-          editingExpense.id,
-          description.trim(),
-          val,
-          topicId,
-          date,
-          source,
-          confirmed,
-          paymentMethod
-        );
-      } else {
-        onAddExpense(
-          description.trim(),
-          val,
-          topicId,
-          date,
-          source,
-          confirmed,
-          paymentMethod
-        );
-      }
-
-      // Reset States
-      setIsModalOpen(false);
-      setEditingExpense(null);
-      setDescription('');
-      setAmount('');
-      setSource('INGRESOS');
-      setConfirmed(true);
-      setPaymentMethod('DEBITO');
-      setError('');
-    } catch (err) {
-      setError(
-        (err instanceof Error && err.message) || 'Error al guardar el gasto'
-      );
-    }
+  const handleSubmit = (draft: MovementDraft) => {
+    const { description, amount, topicId, date, source, confirmed } = draft;
+    const method = draft.method === 'DIGITAL' ? 'DEBITO' : draft.method;
+    const values = [
+      description,
+      amount,
+      topicId,
+      date,
+      source,
+      confirmed,
+      method,
+    ] as const;
+    if (editingExpense) onEditExpense(editingExpense.id, ...values);
+    else onAddExpense(...values);
+    setIsModalOpen(false);
+    setEditingExpense(null);
   };
 
   const handleDeleteExpense = (id: string) => {
@@ -250,26 +205,12 @@ export default function ExpensesSection({
       return;
     }
     setEditingExpense(null);
-    setDescription('');
-    setAmount('');
-    setTopicId(expenseTopics[0].id);
-    setDate(new Date().toISOString().split('T')[0]);
-    setSource('INGRESOS');
-    setConfirmed(true);
-    setPaymentMethod('DEBITO');
     setError('');
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (exp: Expense) => {
     setEditingExpense(exp);
-    setDescription(exp.description);
-    setAmount(exp.amount.toString());
-    setTopicId(exp.topicId);
-    setDate(exp.date);
-    setSource(exp.source);
-    setConfirmed(exp.confirmed);
-    setPaymentMethod(exp.paymentMethod || 'DEBITO');
     setError('');
     setIsModalOpen(true);
   };
@@ -1026,190 +967,23 @@ export default function ExpensesSection({
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-          <div className="bg-popover rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col border border-border/40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 sm:p-6 border-b border-border/40 flex justify-between items-center bg-card shrink-0">
-              <h3 className="font-semibold text-muted-foreground flex items-center gap-2">
-                <MinusCircle className="h-5 w-5 text-rose-400" />
-                {editingExpense ? 'Editar Gasto' : 'Registrar Gasto'}
-              </h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 text-muted-foreground/80 hover:text-muted-foreground rounded-lg transition-colors"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleSubmit}
-              className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1"
-            >
-              {error && (
-                <div className="p-3 bg-rose-500/10 text-rose-400 rounded-lg text-xs border border-rose-500/20 flex gap-2">
-                  <AlertCircle className="h-5 w-5 flex-shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                  Descripción
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="ej. Compra supermercado, Pago de luz..."
-                  className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Monto ($)
-                  </label>
-                  <input
-                    type="text"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Fecha
-                  </label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 text-xs bg-white/[0.03] text-foreground font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Método de Pago
-                  </label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) =>
-                      setPaymentMethod(
-                        e.target.value as 'DEBITO' | 'CREDITO' | 'EFECTIVO'
-                      )
-                    }
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 focus:bg-card text-xs bg-white/[0.03] text-foreground"
-                  >
-                    <option value="DEBITO">🪪 Tarjeta de Débito</option>
-                    <option value="CREDITO">💳 Tarjeta de Crédito</option>
-                    <option value="EFECTIVO">💰 Efectivo Físico</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                    Tópico / Categoría
-                  </label>
-                  <select
-                    value={topicId}
-                    onChange={(e) => setTopicId(e.target.value)}
-                    className="w-full px-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-cyan-500 focus:bg-card text-xs bg-white/[0.03] text-foreground"
-                  >
-                    {expenseTopics.map((t) => (
-                      <option
-                        key={t.id}
-                        value={t.id}
-                        className="bg-popover text-muted-foreground"
-                      >
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Cruce de origen (Cruzar ingresos o ahorros) */}
-              <div>
-                <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase tracking-widest mb-1.5">
-                  Cruce / Origen de Fondos (Capital Disponible)
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSource('INGRESOS')}
-                    className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all text-center cursor-pointer ${
-                      source === 'INGRESOS'
-                        ? 'bg-cyan-500/15 border-cyan-500 text-cyan-300'
-                        : 'bg-white/[0.01] border-border/40 text-muted-foreground/80 hover:bg-white/[0.03]'
-                    }`}
-                  >
-                    <Briefcase className="h-4 w-4" />
-                    <div className="text-[10px] font-bold uppercase tracking-wider">
-                      Ingresos
-                    </div>
-                    <span className="text-[9px] text-muted-foreground/80">
-                      Fondo corriente mensual
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSource('AHORROS')}
-                    className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all text-center cursor-pointer ${
-                      source === 'AHORROS'
-                        ? 'bg-pink-500/15 border-pink-500 text-pink-300'
-                        : 'bg-white/[0.01] border-border/40 text-muted-foreground/80 hover:bg-white/[0.03]'
-                    }`}
-                  >
-                    <PiggyBank className="h-4 w-4" />
-                    <div className="text-[10px] font-bold uppercase tracking-wider">
-                      Ahorros
-                    </div>
-                    <span className="text-[9px] text-muted-foreground/80">
-                      Respaldo / Metas
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 py-2">
-                <input
-                  type="checkbox"
-                  id="confirm_exp_on_add"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="h-4 w-4 rounded bg-white/5 border-white/10 text-rose-500 focus:ring-0 focus:ring-offset-0"
-                />
-                <label
-                  htmlFor="confirm_exp_on_add"
-                  className="text-xs text-muted-foreground/80 font-medium cursor-pointer select-none"
-                >
-                  Marcar como gasto ya pagado / confirmado
-                </label>
-              </div>
-
-              <div className="flex gap-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 px-4 py-2 text-xs font-semibold text-muted-foreground/80 bg-white/5 hover:bg-white/10 rounded-lg transition-colors border border-white/10"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-2 text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-full transition-colors"
-                >
-                  {editingExpense ? 'Guardar Cambios' : 'Registrar Gasto'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <MovementForm
+          title={editingExpense ? 'Editar Gasto' : 'Registrar Gasto'}
+          submitLabel={editingExpense ? 'Guardar Cambios' : 'Registrar Gasto'}
+          topics={topics}
+          initial={{
+            type: 'EXPENSE',
+            description: editingExpense?.description ?? '',
+            amount: editingExpense?.amount ?? 0,
+            topicId: editingExpense?.topicId ?? expenseTopics[0].id,
+            date: editingExpense?.date ?? localToday(),
+            method: editingExpense?.paymentMethod ?? 'DEBITO',
+            source: editingExpense?.source ?? 'INGRESOS',
+            confirmed: editingExpense?.confirmed ?? true,
+          }}
+          onSubmit={handleSubmit}
+          onClose={() => setIsModalOpen(false)}
+        />
       )}
     </div>
   );
